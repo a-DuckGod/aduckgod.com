@@ -602,11 +602,23 @@ function mountDiscordPresence(signal, cleanups) {
     }
 
     if (dcDevices) {
-      const icons = [];
-      if (data.active_on_discord_desktop) icons.push(`<span title="Active on Desktop"><svg aria-hidden="true"><use href="${ICONS}#i-desktop"/></svg></span>`);
-      if (data.active_on_discord_mobile) icons.push(`<span title="Active on Mobile"><svg aria-hidden="true"><use href="${ICONS}#i-mobile"/></svg></span>`);
-      if (data.active_on_discord_web) icons.push(`<span title="Active on Web"><svg aria-hidden="true"><use href="${ICONS}#i-globe"/></svg></span>`);
-      dcDevices.innerHTML = icons.join('');
+      const SVG_NS = 'http://www.w3.org/2000/svg';
+      const makeDeviceIcon = (title, iconId) => {
+        const span = document.createElement('span');
+        span.title = title;
+        const svg = document.createElementNS(SVG_NS, 'svg');
+        svg.setAttribute('aria-hidden', 'true');
+        const use = document.createElementNS(SVG_NS, 'use');
+        use.setAttribute('href', `${ICONS}#${iconId}`);
+        svg.append(use);
+        span.append(svg);
+        return span;
+      };
+      const nodes = [];
+      if (data.active_on_discord_desktop) nodes.push(makeDeviceIcon('Active on Desktop', 'i-desktop'));
+      if (data.active_on_discord_mobile) nodes.push(makeDeviceIcon('Active on Mobile', 'i-mobile'));
+      if (data.active_on_discord_web) nodes.push(makeDeviceIcon('Active on Web', 'i-globe'));
+      dcDevices.replaceChildren(...nodes);
     }
 
     const activities = data.activities || [];
@@ -1008,11 +1020,28 @@ const music = (() => {
       btn.type = 'button';
       btn.className = 'music-q-item' + (i === currentIndex ? ' is-current' : '');
       if (i === currentIndex) btn.setAttribute('aria-current', 'true');
-      btn.innerHTML = `
-        <img src="${t.art}" alt="" width="32" height="32" loading="lazy">
-        <span class="music-q-txt"><b>${t.title}</b><span>${t.artist}</span></span>
-        ${i === currentIndex ? `<span class="music-q-badge">${playing ? 'Playing' : 'Selected'}</span>` : ''}
-      `;
+      const artImg = document.createElement('img');
+      artImg.src = t.art;
+      artImg.alt = '';
+      artImg.width = 32;
+      artImg.height = 32;
+      artImg.loading = 'lazy';
+
+      const txt = document.createElement('span');
+      txt.className = 'music-q-txt';
+      const titleB = document.createElement('b');
+      titleB.textContent = t.title;
+      const artistSpan = document.createElement('span');
+      artistSpan.textContent = t.artist;
+      txt.append(titleB, artistSpan);
+
+      btn.append(artImg, txt);
+      if (i === currentIndex) {
+        const badge = document.createElement('span');
+        badge.className = 'music-q-badge';
+        badge.textContent = playing ? 'Playing' : 'Selected';
+        btn.append(badge);
+      }
       btn.addEventListener('click', () => {
         loadTrack(i, { autoplay: true });
         toggleQueue(false);
@@ -1682,21 +1711,63 @@ const palette = {
   build() {
     const el = document.createElement('div');
     el.className = 'palette';
-    el.innerHTML = `
-      <div class="pal" role="dialog" aria-modal="true" aria-label="Commands">
-        <div class="pal-head">
-          <span class="pal-slash">/</span>
-          <input type="text" placeholder="Type a command" aria-label="Search commands" role="combobox" aria-expanded="true" aria-controls="pal-list" autocomplete="off" spellcheck="false">
-          <kbd>esc</kbd>
-        </div>
-        <p class="pal-title">Commands</p>
-        <ul class="pal-list" id="pal-list" role="listbox"></ul>
-        <div class="pal-foot"><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>↵</kbd> run</span></div>
-      </div>`;
+
+    const pal = document.createElement('div');
+    pal.className = 'pal';
+    pal.setAttribute('role', 'dialog');
+    pal.setAttribute('aria-modal', 'true');
+    pal.setAttribute('aria-label', 'Commands');
+
+    const head = document.createElement('div');
+    head.className = 'pal-head';
+
+    const slash = document.createElement('span');
+    slash.className = 'pal-slash';
+    slash.textContent = '/';
+
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.placeholder = 'Type a command';
+    input.setAttribute('aria-label', 'Search commands');
+    input.setAttribute('role', 'combobox');
+    input.setAttribute('aria-expanded', 'true');
+    input.setAttribute('aria-controls', 'pal-list');
+    input.autocomplete = 'off';
+    input.spellcheck = false;
+
+    const escKbd = document.createElement('kbd');
+    escKbd.textContent = 'esc';
+    head.append(slash, input, escKbd);
+
+    const title = document.createElement('p');
+    title.className = 'pal-title';
+    title.textContent = 'Commands';
+
+    const list = document.createElement('ul');
+    list.className = 'pal-list';
+    list.id = 'pal-list';
+    list.setAttribute('role', 'listbox');
+
+    const foot = document.createElement('div');
+    foot.className = 'pal-foot';
+    const moveHint = document.createElement('span');
+    const upKbd = document.createElement('kbd');
+    upKbd.textContent = '↑';
+    const downKbd = document.createElement('kbd');
+    downKbd.textContent = '↓';
+    moveHint.append(upKbd, downKbd, ' move');
+    const runHint = document.createElement('span');
+    const enterKbd = document.createElement('kbd');
+    enterKbd.textContent = '↵';
+    runHint.append(enterKbd, ' run');
+    foot.append(moveHint, runHint);
+
+    pal.append(head, title, list, foot);
+    el.append(pal);
     document.body.append(el);
     this.el = el;
-    this.input = $('input', el);
-    this.list = $('.pal-list', el);
+    this.input = input;
+    this.list = list;
 
     this.input.addEventListener('input', () => {
       if (this.input.value.startsWith('/')) this.input.value = this.input.value.replace(/^\/+/, '');
@@ -1719,15 +1790,44 @@ const palette = {
     this.list.replaceChildren();
     if (!this.items.length) {
       this.input.removeAttribute('aria-activedescendant');
-      this.list.innerHTML = '<li class="pal-empty">No command found</li>';
+      const empty = document.createElement('li');
+      empty.className = 'pal-empty';
+      empty.textContent = 'No command found';
+      this.list.append(empty);
       return;
     }
+    const SVG_NS = 'http://www.w3.org/2000/svg';
     this.items.forEach((cmd, i) => {
       const li = document.createElement('li');
       li.className = 'pal-item';
       li.id = `pal-${cmd.name}`;
       li.setAttribute('role', 'option');
-      li.innerHTML = `<span class="pal-ic"><svg><use href="${ICONS}#i-${cmd.icon}"/></svg></span><span><span class="pal-name">/${cmd.name}</span><span class="pal-desc">${cmd.desc}</span></span>${cmd.tag ? `<span class="pal-tag">${cmd.tag}</span>` : ''}`;
+
+      const ic = document.createElement('span');
+      ic.className = 'pal-ic';
+      const svg = document.createElementNS(SVG_NS, 'svg');
+      const use = document.createElementNS(SVG_NS, 'use');
+      use.setAttribute('href', `${ICONS}#i-${cmd.icon}`);
+      svg.append(use);
+      ic.append(svg);
+
+      const textWrap = document.createElement('span');
+      const nameEl = document.createElement('span');
+      nameEl.className = 'pal-name';
+      nameEl.textContent = `/${cmd.name}`;
+      const descEl = document.createElement('span');
+      descEl.className = 'pal-desc';
+      descEl.textContent = cmd.desc;
+      textWrap.append(nameEl, descEl);
+
+      li.append(ic, textWrap);
+      if (cmd.tag) {
+        const tagEl = document.createElement('span');
+        tagEl.className = 'pal-tag';
+        tagEl.textContent = cmd.tag;
+        li.append(tagEl);
+      }
+
       li.addEventListener('mousemove', () => { if (this.index !== i) this.select(i); });
       li.addEventListener('click', () => this.run(i));
       this.list.append(li);
@@ -2059,10 +2159,16 @@ const lightbox = (() => {
       lb.setAttribute('role', 'dialog');
       lb.setAttribute('aria-modal', 'true');
       lb.setAttribute('aria-label', 'Screenshot preview');
-      lb.innerHTML = '<button class="lightbox-close" type="button" aria-label="Close screenshot">&times;</button><img alt=""><p class="lightbox-cap"></p>';
-      lbImg = $('img', lb);
-      lbCap = $('.lightbox-cap', lb);
-      lbCloseBtn = $('.lightbox-close', lb);
+      lbCloseBtn = document.createElement('button');
+      lbCloseBtn.className = 'lightbox-close';
+      lbCloseBtn.type = 'button';
+      lbCloseBtn.setAttribute('aria-label', 'Close screenshot');
+      lbCloseBtn.textContent = '\u00d7';
+      lbImg = document.createElement('img');
+      lbImg.alt = '';
+      lbCap = document.createElement('p');
+      lbCap.className = 'lightbox-cap';
+      lb.append(lbCloseBtn, lbImg, lbCap);
       lbCloseBtn.addEventListener('click', () => close(true));
       lb.addEventListener('click', (e) => { if (e.target === lb) close(true); });
       document.body.append(lb);
@@ -2139,6 +2245,20 @@ const router = (() => {
     }
   };
 
+  const bindImageFallbacks = (root = document, signal) => {
+    $$('img[data-fallback]', root).forEach((img) => {
+      const applyFallback = () => {
+        if (img.dataset.fallbackApplied) return;
+        img.dataset.fallbackApplied = '1';
+        img.src = img.dataset.fallback;
+        if (img.dataset.fallbackClass) img.className = img.dataset.fallbackClass;
+      };
+      img.addEventListener('error', applyFallback, signal ? { once: true, signal } : { once: true });
+      if (img.complete && img.naturalWidth === 0) applyFallback();
+    });
+  };
+  bindImageFallbacks($('#enter-gate') || document);
+
   const extractPage = (doc) => {
     const main = doc.querySelector('main');
     if (!main) return null;
@@ -2148,8 +2268,8 @@ const router = (() => {
       title: doc.title || document.title,
       description: desc,
       mainClass: main.className,
-      mainHTML: main.innerHTML,
-      footHTML: foot ? foot.outerHTML : '',
+      mainNode: main.cloneNode(true),
+      footNode: foot ? foot.cloneNode(true) : null,
       extraStyles: collectExtraStyles(doc),
     };
   };
@@ -2214,6 +2334,7 @@ const router = (() => {
     const cleanups = pageCleanups;
 
     $$('[data-year]').forEach((el) => { el.textContent = new Date().getFullYear(); });
+    bindImageFallbacks($('main') || document, signal);
     mountDuckAvatar(signal);
     mountReveals(cleanups);
     mountRotateWord(signal, cleanups);
@@ -2286,19 +2407,18 @@ const router = (() => {
     if (descEl && entry.description) descEl.setAttribute('content', entry.description);
 
     const oldMain = document.querySelector('main');
-    const newMain = document.createElement('main');
+    const newMain = document.importNode(entry.mainNode, true);
     newMain.className = entry.mainClass;
     if (!reduceMotion && !newMain.classList.contains('home')) {
       newMain.classList.add('page-swap');
     }
-    newMain.innerHTML = entry.mainHTML;
 
     if (oldMain) oldMain.replaceWith(newMain);
     else document.body.append(newMain);
 
     document.querySelector('footer.site-foot')?.remove();
-    if (entry.footHTML) {
-      newMain.insertAdjacentHTML('afterend', entry.footHTML);
+    if (entry.footNode) {
+      newMain.after(document.importNode(entry.footNode, true));
     }
 
     currentRoute = route;

@@ -23,19 +23,8 @@
 <link rel="preconnect" href="https://cdn.discordapp.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400..600&family=Geist+Mono:wght@400..500&display=swap">
 <link rel="stylesheet" href="style.css?v=12">
-<script>
-  document.documentElement.className = 'js';
-  try {
-    var nav = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
-    var isReload = nav && nav.type === 'reload';
-    if (!isReload && sessionStorage.getItem('adg_entered') === '1') {
-      document.documentElement.classList.add('has-entered');
-    } else {
-      document.documentElement.classList.add('gate-pending');
-    }
-  } catch (e) {}
-</script>
-<script src="script.js?v=12" defer></script>
+<script src="boot.js?v=1" data-gate></script>
+<script src="script.js?v=13" defer></script>
 </head>
 <body>
 <div class="bg" aria-hidden="true">
@@ -59,7 +48,7 @@
       <span class="gate-wave" style="--w:2" aria-hidden="true"></span>
       <span class="gate-halo" aria-hidden="true"></span>
       <span class="gate-coin">
-        <img src="assets/avatar.png" alt="" width="102" height="102" fetchpriority="high" onerror="this.onerror=null;this.src='assets/duck.svg';this.className='is-fallback'">
+        <img src="assets/avatar.png" alt="" width="102" height="102" fetchpriority="high" data-fallback="assets/duck.svg" data-fallback-class="is-fallback">
         <span class="gate-glare" aria-hidden="true"></span>
       </span>
     </div>
@@ -106,7 +95,7 @@
       <div class="who">
         <button class="avatar" type="button" id="duck-avatar-btn" aria-label="Say hi to duck">
           <span class="avatar-ring"></span>
-          <img src="assets/avatar.png" alt="" width="64" height="64" fetchpriority="high" onerror="this.onerror=null;this.src='assets/duck.svg';this.className='is-fallback'">
+          <img src="assets/avatar.png" alt="" width="64" height="64" fetchpriority="high" data-fallback="assets/duck.svg" data-fallback-class="is-fallback">
         </button>
         <span>
           <span class="who-name">aDuckGod</span>
@@ -159,7 +148,7 @@
       <a class="dc-prof-link" id="dc-profile-link" href="https://discord.com/users/1131237914957840525" target="_blank" rel="noopener" aria-label="Open aDuckGod's Discord profile"></a>
 
       <div class="dc-prof-av" id="dc-prof-av">
-        <img class="dc-prof-img" id="dc-avatar" src="assets/avatar.png" alt="aDuckGod Discord avatar" width="56" height="56" onerror="this.onerror=null;this.src='assets/avatar.png'">
+        <img class="dc-prof-img" id="dc-avatar" src="assets/avatar.png" alt="aDuckGod Discord avatar" width="56" height="56" data-fallback="assets/avatar.png">
         <img class="dc-prof-deco" id="dc-deco" alt="" hidden>
         <span class="dc-prof-badge" id="dc-status-badge" data-status="syncing" aria-hidden="true"></span>
       </div>
