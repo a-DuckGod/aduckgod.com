@@ -886,72 +886,170 @@ const music = (() => {
   let pauseTimer = 0;
   let metaAbort = null;
 
-  // Build floating reflective music dock
-  const dock = document.createElement('aside');
-  dock.className = 'music-dock' + (minimized ? ' is-min' : '');
-  dock.setAttribute('aria-label', 'Background music player');
-  dock.innerHTML = `
-    <span class="music-glow" id="m-glow" aria-hidden="true"></span>
-    <div class="music-queue" id="m-queue-panel" aria-hidden="true">
-      <div class="music-queue-head">
-        <span>Soundtrack (${tracks.length})</span>
-        <span>Random on entry</span>
-      </div>
-      <div class="music-queue-list" id="m-queue-list"></div>
-    </div>
-    <div class="music-top">
-      <button class="music-art-btn" id="m-art-btn" type="button" aria-label="Play or pause music">
-        <img id="m-art" alt="" width="44" height="44">
-        <span class="music-eq" id="m-eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-      </button>
-      <div class="music-meta">
-        <div class="music-title-clip" id="m-title-clip">
-          <p class="music-title" id="m-title"></p>
-        </div>
-        <p class="music-artist" id="m-artist"></p>
-      </div>
-      <div class="music-head-btns">
-        <a class="m-btn is-spotify" id="m-spotify" target="_blank" rel="noopener" aria-label="Open on Spotify" title="Open on Spotify">
-          <svg class="i"><use href="${ICONS}#i-spotify"/></svg>
-        </a>
-        <button class="m-btn" id="m-min" type="button" aria-label="Minimize music player" title="Minimize">
-          <svg class="i"><use href="${ICONS}#i-minus"/></svg>
-        </button>
-      </div>
-    </div>
-    <div class="music-prog">
-      <span class="music-time" id="m-cur">0:00</span>
-      <div class="music-scrub" id="m-scrub" role="slider" tabindex="0" aria-label="Seek track" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-        <span class="music-scrub-track"><span class="music-scrub-fill" id="m-fill"></span></span>
-      </div>
-      <span class="music-time" id="m-dur">--:--</span>
-    </div>
-    <div class="music-controls">
-      <div class="music-transport">
-        <button class="m-btn is-active" id="m-shuffle" type="button" aria-pressed="true" aria-label="Toggle shuffle" title="Shuffle">
-          <svg class="i"><use href="${ICONS}#i-shuffle"/></svg>
-        </button>
-        <button class="m-btn" id="m-prev" type="button" aria-label="Previous track" title="Previous">
-          <svg class="i"><use href="${ICONS}#i-prev"/></svg>
-        </button>
-        <button class="m-btn is-play" id="m-play" type="button" aria-label="Play music" title="Play / Pause">
-          <svg class="i"><use href="${ICONS}#i-play-fill"/></svg>
-        </button>
-        <button class="m-btn" id="m-next" type="button" aria-label="Skip track" title="Skip">
-          <svg class="i"><use href="${ICONS}#i-next"/></svg>
-        </button>
-      </div>
-      <div class="music-vol">
-        <button class="m-btn" id="m-mute" type="button" aria-label="Mute or unmute" title="Mute (M)">
-          <svg class="i"><use href="${ICONS}#i-volume"/></svg>
-        </button>
-        <input class="music-vol-slider" id="m-vol" type="range" min="0" max="1" step="0.01" value="${volume}" aria-label="Music volume">
-        <button class="m-btn" id="m-queue" type="button" aria-expanded="false" aria-label="Show tracklist" title="Tracklist">
-          <svg class="i"><use href="${ICONS}#i-queue"/></svg>
-        </button>
-      </div>
-    </div>
-  `;
+  // Build floating reflective music dock without innerHTML
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const el = (tag, attrs, ...children) => {
+    const node = document.createElement(tag);
+    if (attrs) {
+      for (const [k, v] of Object.entries(attrs)) {
+        if (k === 'class') node.className = v;
+        else if (k === 'text') node.textContent = v;
+        else node.setAttribute(k, v);
+      }
+    }
+    for (const child of children) {
+      if (child != null) node.append(child);
+    }
+    return node;
+  };
+  const iconSvg = (id) => {
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('class', 'i');
+    const use = document.createElementNS(SVG_NS, 'use');
+    use.setAttribute('href', `${ICONS}#${id}`);
+    svg.append(use);
+    return svg;
+  };
+
+  const dock = el(
+    'aside',
+    { class: 'music-dock' + (minimized ? ' is-min' : ''), 'aria-label': 'Background music player' },
+    el('span', { class: 'music-glow', id: 'm-glow', 'aria-hidden': 'true' }),
+    el(
+      'div',
+      { class: 'music-queue', id: 'm-queue-panel', 'aria-hidden': 'true' },
+      el(
+        'div',
+        { class: 'music-queue-head' },
+        el('span', { text: `Soundtrack (${tracks.length})` }),
+        el('span', { text: 'Random on entry' }),
+      ),
+      el('div', { class: 'music-queue-list', id: 'm-queue-list' }),
+    ),
+    el(
+      'div',
+      { class: 'music-top' },
+      el(
+        'button',
+        { class: 'music-art-btn', id: 'm-art-btn', type: 'button', 'aria-label': 'Play or pause music' },
+        el('img', { id: 'm-art', alt: '', width: '44', height: '44' }),
+        el('span', { class: 'music-eq', id: 'm-eq', 'aria-hidden': 'true' }, el('i'), el('i'), el('i'), el('i')),
+      ),
+      el(
+        'div',
+        { class: 'music-meta' },
+        el('div', { class: 'music-title-clip', id: 'm-title-clip' }, el('p', { class: 'music-title', id: 'm-title' })),
+        el('p', { class: 'music-artist', id: 'm-artist' }),
+      ),
+      el(
+        'div',
+        { class: 'music-head-btns' },
+        el(
+          'a',
+          {
+            class: 'm-btn is-spotify',
+            id: 'm-spotify',
+            target: '_blank',
+            rel: 'noopener',
+            'aria-label': 'Open on Spotify',
+            title: 'Open on Spotify',
+          },
+          iconSvg('i-spotify'),
+        ),
+        el(
+          'button',
+          { class: 'm-btn', id: 'm-min', type: 'button', 'aria-label': 'Minimize music player', title: 'Minimize' },
+          iconSvg('i-minus'),
+        ),
+      ),
+    ),
+    el(
+      'div',
+      { class: 'music-prog' },
+      el('span', { class: 'music-time', id: 'm-cur', text: '0:00' }),
+      el(
+        'div',
+        {
+          class: 'music-scrub',
+          id: 'm-scrub',
+          role: 'slider',
+          tabindex: '0',
+          'aria-label': 'Seek track',
+          'aria-valuemin': '0',
+          'aria-valuemax': '100',
+          'aria-valuenow': '0',
+        },
+        el('span', { class: 'music-scrub-track' }, el('span', { class: 'music-scrub-fill', id: 'm-fill' })),
+      ),
+      el('span', { class: 'music-time', id: 'm-dur', text: '--:--' }),
+    ),
+    el(
+      'div',
+      { class: 'music-controls' },
+      el(
+        'div',
+        { class: 'music-transport' },
+        el(
+          'button',
+          {
+            class: 'm-btn is-active',
+            id: 'm-shuffle',
+            type: 'button',
+            'aria-pressed': 'true',
+            'aria-label': 'Toggle shuffle',
+            title: 'Shuffle',
+          },
+          iconSvg('i-shuffle'),
+        ),
+        el(
+          'button',
+          { class: 'm-btn', id: 'm-prev', type: 'button', 'aria-label': 'Previous track', title: 'Previous' },
+          iconSvg('i-prev'),
+        ),
+        el(
+          'button',
+          { class: 'm-btn is-play', id: 'm-play', type: 'button', 'aria-label': 'Play music', title: 'Play / Pause' },
+          iconSvg('i-play-fill'),
+        ),
+        el(
+          'button',
+          { class: 'm-btn', id: 'm-next', type: 'button', 'aria-label': 'Skip track', title: 'Skip' },
+          iconSvg('i-next'),
+        ),
+      ),
+      el(
+        'div',
+        { class: 'music-vol' },
+        el(
+          'button',
+          { class: 'm-btn', id: 'm-mute', type: 'button', 'aria-label': 'Mute or unmute', title: 'Mute (M)' },
+          iconSvg('i-volume'),
+        ),
+        el('input', {
+          class: 'music-vol-slider',
+          id: 'm-vol',
+          type: 'range',
+          min: '0',
+          max: '1',
+          step: '0.01',
+          value: String(volume),
+          'aria-label': 'Music volume',
+        }),
+        el(
+          'button',
+          {
+            class: 'm-btn',
+            id: 'm-queue',
+            type: 'button',
+            'aria-expanded': 'false',
+            'aria-label': 'Show tracklist',
+            title: 'Tracklist',
+          },
+          iconSvg('i-queue'),
+        ),
+      ),
+    ),
+  );
   document.body.append(dock);
 
   const glowEl = $('#m-glow', dock);
