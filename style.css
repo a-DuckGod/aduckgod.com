@@ -113,7 +113,7 @@ body:has(.wrap, .nf) .bg::after { background: rgb(5 10 15 / 72%); }
 .gate-enter:hover { background: #ffcf8e; }
 .gate-mute-btn { font-size: 14px; margin: 5px 0 12px; }
 .gate-mute-btn:hover { text-decoration: underline; }
-.gate-track { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 14px; background: #0b101699; }
+.gate-track { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 14px; }
 .gate-track-art-wrap { flex: none; display: grid; place-items: center; width: 36px; height: 36px; }
 .gate-track-art { border-radius: 6px; }
 .gate-track-ic { width: 18px; height: 18px; }
@@ -250,22 +250,50 @@ a:hover .go, button:hover .go { transform: translateX(3px); }
   justify-items: center;
   grid-template-columns: minmax(0, 1fr);
 }
+/* The pale surface lets the colors of the rain show through the profile. */
+.profile-sheet, .gate-track, body:has(.home) :is(.nav, .rain-control) {
+  --text: #142027;
+  --text-2: #283940;
+  --text-3: #304149;
+  --line-2: rgb(20 32 39 / 17%);
+  --accent: #712c00;
+  --amber: var(--accent);
+  --accent-soft: var(--accent);
+  --spotify: #06482a;
+  color: var(--text);
+  background: rgb(239 247 248 / 72%);
+  backdrop-filter: blur(10px);
+}
+body:has(.home) .tabs a[aria-current="page"] { color: white; background: #263941; }
+body:has(.home) .nav kbd { border-color: var(--line-2); }
+body:has(.home) .rain-control { box-shadow: none; }
+body:has(.home) .rain-control:is(:hover, :focus-visible) { background: #f4f8f8; color: var(--accent); }
+body:has(.home) .music-dock.is-min {
+  background: conic-gradient(from -90deg, var(--amber) var(--prog), #dbe6e9c9 0%);
+}
+body:has(.home) .music-dock.is-min .music-art-btn { background: #e1ebed; border-color: transparent; }
+body:has(.home) .music-dock.is-min .music-art-btn > .i { color: #263941; }
+
+/* A native link cursor keeps text selection, sliders and other controls intact. */
+@media (hover: hover) and (pointer: fine) and (forced-colors: none) {
+  :is(.profile-sheet, .enter-gate, body:has(.home) .nav) :is(a[href], button:enabled):not([aria-disabled="true"]) {
+    cursor: url("assets/webbed-foot.svg") 2 2, pointer;
+  }
+}
+
 .profile-sheet {
   width: min(450px, 100%);
   padding: 28px 30px 10px;
   border-radius: 26px;
-  background: rgb(10 15 20 / 81%);
-  border: 1px solid rgb(var(--rain) / 46%);
-  border-top-color: rgb(var(--rain) / 74%);
+  border: 1px solid rgb(255 255 255 / 40%);
   position: relative;
   isolation: isolate;
-  backdrop-filter: blur(12px);
 }
 .profile { text-align: center; }
 .avatar { display: block; margin: auto; border-radius: 50%; }
 .profile h1 { margin-top: 9px; font-size: 40px; letter-spacing: -.055em; line-height: 1.2; font-weight: 600; outline: none; }
 .profile em { font: italic 1.12em Georgia, serif; color: var(--amber); }
-.bio { margin: 8px auto 12px; max-width: 35ch; color: #d7dde0; font-size: 14px; text-wrap: balance; }
+.bio { margin: 8px auto 12px; max-width: 35ch; color: var(--text-2); font-size: 14px; text-wrap: balance; }
 .profile-socials { display: flex; justify-content: space-between; margin: 0 0 12px; }
 .profile-socials a { display: flex; align-items: center; gap: 6px; min-height: 44px; font-size: 13px; font-weight: 500; }
 .profile-socials .i { width: 18px; height: 18px; }
@@ -290,7 +318,7 @@ a:hover .go, button:hover .go { transform: translateX(3px); }
       z-index: -1;
       pointer-events: none;
       border-radius: inherit;
-      background: radial-gradient(145px at var(--reflection, center), rgb(196 223 233 / 9%), transparent);
+      background: radial-gradient(145px at var(--reflection, center), rgb(255 255 255 / 20%), transparent);
       opacity: 0;
       transition: opacity .2s;
     }
@@ -340,7 +368,7 @@ a:hover .go, button:hover .go { transform: translateX(3px); }
   object-fit: cover;
   background: #141418;
   border: 2px solid rgba(255, 255, 255, .16);
-  box-shadow: 0 8px 20px rgba(0, 0, 0, .55);
+  box-shadow: 0 1px 4px rgb(20 32 39 / 12%);
   transition: border-color .2s;
 }
 .dc-prof-av.has-deco .dc-prof-img { border-color: transparent; }
@@ -476,7 +504,7 @@ a:hover .go, button:hover .go { transform: translateX(3px); }
 .dc-copy-btn:hover { color: var(--text); background: rgba(255, 255, 255, .13); border-color: rgba(255, 255, 255, .26); }
 .dc-copy-btn:active { transform: scale(.9); }
 .dc-copy-btn .i { width: 13px; height: 13px; position: absolute; transition: opacity .18s, transform .22s var(--ease); }
-.dc-copy-btn .ic-check { opacity: 0; transform: scale(.55); color: var(--ok); }
+.dc-copy-btn .ic-check { opacity: 0; transform: scale(.55); color: #06482a; }
 .dc-copy-btn.is-copied { border-color: rgba(35, 165, 89, .5); background: rgba(35, 165, 89, .16); }
 .dc-copy-btn.is-copied .ic-copy { opacity: 0; transform: scale(.55); }
 .dc-copy-btn.is-copied .ic-check { opacity: 1; transform: scale(1); }
@@ -490,8 +518,6 @@ a:hover .go, button:hover .go { transform: translateX(3px); }
   height: 22px;
   padding: 0 9px 0 7px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, .06);
-  border: 1px solid rgba(255, 255, 255, .11);
   font: 500 11.5px/1 var(--mono);
   color: var(--text-2);
 }
@@ -504,15 +530,7 @@ a:hover .go, button:hover .go { transform: translateX(3px); }
   display: flex;
   align-items: center;
   gap: 13px;
-  padding: 9px 13px;
-  border-radius: 15px;
-  background: linear-gradient(135deg, rgba(255, 255, 255, .065), rgba(255, 255, 255, .02));
-  border: 1px solid rgba(255, 255, 255, .11);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14);
-}
-.activity.is-spotify {
-  background: linear-gradient(135deg, rgba(29, 185, 84, .18), rgba(255, 255, 255, .03));
-  border-color: rgba(30, 215, 96, .34);
+  padding: 9px 0;
 }
 .act-art {
   position: relative;

@@ -7,6 +7,10 @@ def test_reflection(browser):
     page = browser.new_page(viewport={"width": 1366, "height": 768})
     page.goto("http://localhost:8000/", wait_until="domcontentloaded")
     page.click("#gate-enter-muted")
+    cursor = page.locator(".avatar").evaluate("e => getComputedStyle(e).cursor")
+    assert "webbed-foot.svg" in cursor and cursor.endswith("2 2, pointer")
+    for selector in [".bio", "#m-vol", "#m-scrub"]:
+        assert "webbed-foot" not in page.locator(selector).evaluate("e => getComputedStyle(e).cursor")
     sheet = page.locator(".profile-sheet")
     sheet.hover()
     page.wait_for_selector(".profile-sheet.reflecting")
@@ -57,6 +61,7 @@ def test_touch(browser):
     page = browser.new_page(has_touch=True, viewport={"width": 390, "height": 844})
     page.goto("http://localhost:8000/", wait_until="domcontentloaded")
     page.tap("#gate-enter-muted")
+    assert "webbed-foot" not in page.locator(".avatar").evaluate("e => getComputedStyle(e).cursor")
     page.tap(".avatar")
     assert "quack" in page.inner_text(".toast")
     assert not page.locator(".reflecting").count()
