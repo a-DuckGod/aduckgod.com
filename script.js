@@ -192,6 +192,43 @@ document.addEventListener('click', (e) => {
 })();
 
 // Page-scoped mounts (re-initialized cleanly on every SPA page swap)
+function mountReflection(signal) {
+  const sheet = $('.profile-sheet');
+  if (!sheet) return;
+  const enabled = matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
+  let frame = 0;
+  let x, y;
+
+  const clear = () => {
+    cancelAnimationFrame(frame);
+    frame = 0;
+    sheet.classList.remove('reflecting');
+    if (!enabled.matches) sheet.style.removeProperty('--reflection');
+  };
+  const draw = () => {
+    frame = 0;
+    const rect = sheet.getBoundingClientRect();
+    sheet.style.setProperty('--reflection', `${x - rect.left}px ${y - rect.top}px`);
+    sheet.classList.add('reflecting');
+  };
+
+  sheet.addEventListener('pointermove', (event) => {
+    if (!enabled.matches || event.pointerType !== 'mouse') return;
+    x = event.clientX;
+    y = event.clientY;
+    if (!frame) frame = requestAnimationFrame(draw);
+  }, { signal });
+  sheet.addEventListener('pointerdown', (event) => {
+    if (event.pointerType !== 'mouse') clear();
+  }, { signal });
+  sheet.addEventListener('pointerleave', clear, { signal });
+  sheet.addEventListener('pointercancel', clear, { signal });
+  document.addEventListener('keydown', clear, { signal });
+  window.addEventListener('blur', clear, { signal });
+  enabled.addEventListener('change', clear, { signal });
+  signal.addEventListener('abort', clear, { once: true });
+}
+
 function mountDuckAvatar(signal) {
   const duckAvatarBtn = $('#duck-avatar-btn');
   if (!duckAvatarBtn) return;
@@ -753,7 +790,6 @@ const music = (() => {
   const dock = el(
     'aside',
     { class: 'music-dock' + (minimized ? ' is-min' : ''), 'aria-label': 'Background music player' },
-    el('span', { class: 'music-glow', id: 'm-glow', 'aria-hidden': 'true' }),
     el(
       'div',
       { class: 'music-queue', id: 'm-queue-panel', 'aria-hidden': 'true' },
@@ -892,7 +928,6 @@ const music = (() => {
   );
   document.body.append(dock);
 
-  const glowEl = $('#m-glow', dock);
   const artEl = $('#m-art', dock);
   const artBtn = $('#m-art-btn', dock);
   const eqBars = $$('#m-eq i', dock);
@@ -1005,7 +1040,6 @@ const music = (() => {
     if (spotifyEl.href !== t.spotifyUrl) spotifyEl.href = t.spotifyUrl;
 
     dock.classList.toggle('is-playing', playing);
-    if ((!playing || muted) && glowEl) glowEl.style.opacity = '0.22';
 
     $('use', playBtn).setAttribute('href', `${ICONS}#i-${playing ? 'pause' : 'play-fill'}`);
     playBtn.setAttribute('aria-label', playing ? 'Pause music' : 'Play music');
@@ -1104,16 +1138,10 @@ const music = (() => {
       lastEqTime = now;
       analyser.getByteFrequencyData(freqData);
       const bins = [2, 5, 9, 14];
-      let energy = 0;
       const scale = muted ? 0 : Math.min(1, Math.max(0.28, volume * 1.4));
       for (let i = 0; i < eqBars.length; i++) {
         const val = ((freqData[bins[i]] || 0) / 255) * scale;
-        energy += val;
         eqBars[i].style.transform = `scaleY(${(0.22 + val * 0.88).toFixed(2)})`;
-      }
-      if (glowEl) {
-        const beat = muted ? 0 : Math.min(1, energy / 2.2);
-        glowEl.style.opacity = (0.22 + beat * 0.58).toFixed(3);
       }
     }
     eqRaf = requestAnimationFrame(pumpEq);
@@ -2221,6 +2249,7 @@ const router = (() => {
 
     $$('[data-year]').forEach((el) => { el.textContent = new Date().getFullYear(); });
     bindImageFallbacks($('main') || document, signal);
+    mountReflection(signal);
     mountDuckAvatar(signal);
     mountReveals(cleanups);
     mountDiscordPresence(signal, cleanups);
