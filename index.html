@@ -22,9 +22,9 @@
 <link rel="preconnect" href="https://api.lanyard.rest" crossorigin>
 <link rel="preconnect" href="https://cdn.discordapp.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400..600&family=Geist+Mono:wght@400..500&display=swap">
-<link rel="stylesheet" href="style.css?v=15">
+<link rel="stylesheet" href="style.css?v=17">
 <script src="boot.js?v=1" data-gate></script>
-<script src="script.js?v=16" defer></script>
+<script src="script.js?v=18" defer></script>
 </head>
 <body>
 <div class="bg" aria-hidden="true">
@@ -64,7 +64,7 @@
 </div>
 
 <header class="nav">
-  <a class="brand" href="./"><img src="assets/avatar.png" alt="" width="26" height="26">aDuckGod</a>
+  <a class="brand" href="./">aDuckGod</a>
   <nav class="tabs" aria-label="Main">
     <a href="./" aria-current="page">Home</a>
     <a href="portfolio.html">Portfolio</a>
@@ -73,14 +73,15 @@
 </header>
 
 <main class="home">
-  <div class="profile-sheet">
+  <div class="profile-stage">
+    <div class="profile-sheet lens">
     <section class="profile" aria-labelledby="profile-title">
       <button class="avatar" type="button" id="duck-avatar-btn" aria-label="Say hi to duck">
         <img src="assets/avatar.png" alt="" width="76" height="76" fetchpriority="high"
           data-fallback="assets/duck.svg" data-fallback-class="is-fallback">
       </button>
       <h1 id="profile-title" tabindex="-1">hi, im <em>duck</em></h1>
-      <p class="bio">I make Discord bots for Roblox roleplay servers. Also GD mods, Minecraft mods, and whatever else I feel like making.</p>
+      <p class="bio">I build Discord bots for Roblox roleplay servers, plus mods for Geometry Dash and Minecraft.</p>
       <nav class="profile-socials" aria-label="Social links">
         <a href="https://discord.gg/JS3cuBQaef" target="_blank" rel="noopener" title="Discord">
           <svg class="i" aria-hidden="true"><use href="assets/icons.svg?v=4#i-discord"/></svg><span>Discord</span>
@@ -164,6 +165,8 @@
       <a href="portfolio.html#greenville"><span><b>Greenville Roleplay Bot</b><small>Featured project</small></span><svg class="i" aria-hidden="true"><use href="assets/icons.svg?v=4#i-arrow"/></svg></a>
       <a href="portfolio.html#pricing"><span><b>Custom Discord bots</b><small>Commissions open · from $5 · 2–5 days</small></span><svg class="i" aria-hidden="true"><use href="assets/icons.svg?v=4#i-arrow"/></svg></a>
     </nav>
+  </div>
+
   </div>
 
   <footer class="home-foot">

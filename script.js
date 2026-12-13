@@ -193,9 +193,10 @@ document.addEventListener('click', (e) => {
 
 // Page-scoped mounts (re-initialized cleanly on every SPA page swap)
 function mountReflection(signal) {
-  const sheet = $('.profile-sheet');
-  if (!sheet) return;
-  const enabled = matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
+  const stage = $('.profile-stage');
+  const sheet = $('.profile-sheet', stage || document);
+  if (!stage || !sheet) return;
+  const enabled = matchMedia('(any-hover: hover) and (any-pointer: fine) and (prefers-reduced-motion: no-preference)');
   let frame = 0;
   let x, y;
 
@@ -203,26 +204,31 @@ function mountReflection(signal) {
     cancelAnimationFrame(frame);
     frame = 0;
     sheet.classList.remove('reflecting');
-    if (!enabled.matches) sheet.style.removeProperty('--reflection');
+    for (const key of ['--reflection', '--pitch', '--yaw']) sheet.style.removeProperty(key);
   };
   const draw = () => {
     frame = 0;
-    const rect = sheet.getBoundingClientRect();
-    sheet.style.setProperty('--reflection', `${x - rect.left}px ${y - rect.top}px`);
+    const rect = stage.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const mx = Math.max(0, Math.min(1, (x - rect.left) / rect.width));
+    const my = Math.max(0, Math.min(1, (y - rect.top) / rect.height));
+    sheet.style.setProperty('--reflection', (mx * 100) + '% ' + (my * 100) + '%');
+    sheet.style.setProperty('--pitch', (2.4 * (.5 - my)).toFixed(2) + 'deg');
+    sheet.style.setProperty('--yaw', (3.6 * (mx - .5)).toFixed(2) + 'deg');
     sheet.classList.add('reflecting');
   };
 
-  sheet.addEventListener('pointermove', (event) => {
+  stage.addEventListener('pointermove', (event) => {
     if (!enabled.matches || event.pointerType !== 'mouse') return;
     x = event.clientX;
     y = event.clientY;
     if (!frame) frame = requestAnimationFrame(draw);
   }, { signal });
-  sheet.addEventListener('pointerdown', (event) => {
+  stage.addEventListener('pointerdown', (event) => {
     if (event.pointerType !== 'mouse') clear();
   }, { signal });
-  sheet.addEventListener('pointerleave', clear, { signal });
-  sheet.addEventListener('pointercancel', clear, { signal });
+  stage.addEventListener('pointerleave', clear, { signal });
+  stage.addEventListener('pointercancel', clear, { signal });
   document.addEventListener('keydown', clear, { signal });
   window.addEventListener('blur', clear, { signal });
   enabled.addEventListener('change', clear, { signal });
