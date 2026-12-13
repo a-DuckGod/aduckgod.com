@@ -1546,7 +1546,9 @@ const music = (() => {
     const muteEnterBtn = $('#gate-enter-muted');
     const rerollBtn = $('#gate-reroll');
     const rain = $('#rain-control');
+    const theme = $('.theme-toggle');
     if (rain) gateEl.append(rain);
+    if (theme) gateEl.append(theme);
     const behindEls = [$('header.nav'), $('main'), dock].filter(Boolean);
     let entered = false;
 
@@ -1570,6 +1572,7 @@ const music = (() => {
       if (!startMuted) play({ fadeIn: true });
 
       if (rain) gateEl.before(rain);
+      if (theme) $('.nav').append(theme);
       gateEl.classList.add('is-leaving');
       gateEl.inert = true;
       document.documentElement.classList.remove('gate-pending');
@@ -1656,9 +1659,14 @@ const palette = {
     input.autocomplete = 'off';
     input.spellcheck = false;
 
-    const escKbd = document.createElement('kbd');
-    escKbd.textContent = 'esc';
-    head.append(slash, input, escKbd);
+    const close = document.createElement('button');
+    close.className = 'pal-close';
+    close.type = 'button';
+    close.setAttribute('aria-label', 'Close commands');
+    close.title = 'Close (Esc)';
+    close.textContent = '×';
+    close.addEventListener('click', () => this.close());
+    head.append(slash, input, close);
 
     const title = document.createElement('p');
     title.className = 'pal-title';
@@ -1700,7 +1708,11 @@ const palette = {
       if (e.key === 'ArrowDown') { e.preventDefault(); this.select((this.index + 1) % count); }
       else if (e.key === 'ArrowUp') { e.preventDefault(); this.select((this.index - 1 + count) % count); }
       else if (e.key === 'Enter') { e.preventDefault(); this.run(this.index); }
-      else if (e.key === 'Tab') { e.preventDefault(); }
+    });
+    el.addEventListener('keydown', (e) => {
+      if (e.key !== 'Tab') return;
+      e.preventDefault();
+      (document.activeElement === input ? close : input).focus();
     });
     el.addEventListener('click', (e) => { if (e.target === el) this.close(); });
   },
@@ -1745,7 +1757,7 @@ const palette = {
       if (cmd.tag) {
         const tagEl = document.createElement('span');
         tagEl.className = 'pal-tag';
-        tagEl.textContent = cmd.tag;
+        tagEl.textContent = cmd.tag + '\uFE0E';
         li.append(tagEl);
       }
 
@@ -1772,18 +1784,15 @@ const palette = {
     this.lastFocus = document.activeElement;
     this.input.value = '';
     this.index = 0;
-    this.render();
     this.el.classList.add('open');
-    requestAnimationFrame(() => {
-      this.input.value = '';
-      this.input.focus();
-    });
+    this.render();
+    this.input.focus({ preventScroll: true });
   },
 
   close() {
     if (!this.el) return;
     this.el.classList.remove('open');
-    this.lastFocus?.focus?.();
+    this.lastFocus?.focus?.({ preventScroll: true });
   },
 
   get isOpen() { return !!this.el?.classList.contains('open'); },
