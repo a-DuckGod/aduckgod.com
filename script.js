@@ -56,7 +56,6 @@ const CONFIG = {
 const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const finePointer = matchMedia('(hover: hover) and (pointer: fine)').matches;
 const ICONS = '/assets/icons.svg?v=4';
 
 // Pause non-essential CSS animations whenever tab is hidden to keep audio/tab-switches silky smooth
@@ -70,7 +69,7 @@ const syncHiddenClass = () => {
 document.addEventListener('visibilitychange', syncHiddenClass);
 addEventListener('pageshow', () => document.documentElement.classList.remove('page-hidden'));
 
-// Navigating from Portfolio / 404 back to Home shouldn't re-trigger the Mirror Pond enter gate
+// Navigating from Portfolio / 404 back to Home shouldn't re-trigger the music choice
 if (!$('#enter-gate')) {
   try { sessionStorage.setItem('adg_entered', '1'); } catch {}
 }
@@ -140,172 +139,56 @@ document.addEventListener('click', (e) => {
   }
 });
 
-function spawnWaterRipple(cx, cy) {
-  if (reduceMotion || !cx || !cy) return;
-  const r = document.createElement('span');
-  r.className = 'water-ripple';
-  r.style.left = `${cx}px`;
-  r.style.top = `${cy}px`;
-  document.body.append(r);
-  setTimeout(() => r.remove(), 780);
-}
+// Keep one decorative video across soft navigation. The still image works without JS.
+(() => {
+  const video = $('#rain-video');
+  const toggle = $('#rain-control');
+  if (!video || !toggle) return;
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  let allowed;
+  let failed = false;
+  let suspended = false;
+  try {
+    const saved = sessionStorage.getItem('adg_rain');
+    if (saved !== null) allowed = saved === 'on';
+  } catch {}
 
-// Persistent reflective cursor lighting, subtle 3D glass tilt & ambient water click ripples
-const tileFx = (() => {
-  if (!finePointer || reduceMotion) return { refresh() {}, clear() {} };
-
-  const spot = $('.bg-spot');
-  const fxByTile = new Map();
-  let tiles = [];
-  let tiltable = new Set();
-
-  const lit = new Set();
-  const tilted = new Set();
-  let boxes = null;
-  let active = false;
-  let tx = 0;
-  let ty = 0;
-  let sx = 0;
-  let sy = 0;
-  let lastPx = NaN;
-  let lastPy = NaN;
-  let frame = 0;
-
-  const measure = () => {
-    boxes = tiles.map((el) => {
-      let left = 0;
-      let top = 0;
-      for (let n = el; n; n = n.offsetParent) {
-        left += n.offsetLeft;
-        top += n.offsetTop;
-      }
-      return {
-        el,
-        fx: fxByTile.get(el),
-        left,
-        top,
-        width: el.offsetWidth,
-        height: el.offsetHeight,
-        right: left + el.offsetWidth,
-        bottom: top + el.offsetHeight,
-      };
-    });
-  };
-
-  const clearLighting = () => {
-    active = false;
-    if (frame) { cancelAnimationFrame(frame); frame = 0; }
-    lastPx = NaN;
-    lastPy = NaN;
-    spot?.classList.remove('on');
-    lit.forEach((fx) => fx.classList.remove('is-lit'));
-    lit.clear();
-    tilted.forEach((el) => {
-      el.classList.remove('is-tilting');
-      el.style.transform = '';
-    });
-    tilted.clear();
-  };
-
-  const refresh = () => {
-    clearLighting();
-    fxByTile.clear();
-    tiles = $$('.tile');
-    tiltable = new Set($$('.profile, .commissions, .feature, .dc-presence, .social, .price, .card, .nf-card'));
-    tiles.forEach((el) => {
-      let fx = el.querySelector(':scope > .tile-fx');
-      if (!fx) {
-        fx = document.createElement('span');
-        fx.className = 'tile-fx';
-        fx.setAttribute('aria-hidden', 'true');
-        el.prepend(fx);
-      }
-      fxByTile.set(el, fx);
-    });
-    boxes = null;
-  };
-
-  new ResizeObserver(() => { boxes = null; lastPx = NaN; }).observe(document.body);
-  document.fonts?.ready?.then(() => { boxes = null; lastPx = NaN; });
-
-  const render = () => {
-    frame = 0;
-    if (document.hidden || document.documentElement.classList.contains('gate-pending')) return;
-    sx += (tx - sx) * 0.18;
-    sy += (ty - sy) * 0.18;
-    if (spot) spot.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0)`;
-
-    const px = Math.round(tx + scrollX);
-    const py = Math.round(ty + scrollY);
-    if (px !== lastPx || py !== lastPy) {
-      lastPx = px;
-      lastPy = py;
-      if (!boxes) measure();
-      for (const box of boxes) {
-        const near = px > box.left - 160 && px < box.right + 160 && py > box.top - 160 && py < box.bottom + 160;
-        if (near) {
-          const lx = px - box.left;
-          const ly = py - box.top;
-          box.fx.style.setProperty('--mx', `${lx}px`);
-          box.fx.style.setProperty('--my', `${ly}px`);
-          if (!lit.has(box.fx)) { box.fx.classList.add('is-lit'); lit.add(box.fx); }
-
-          if (tiltable.has(box.el)) {
-            const inside = lx >= 0 && lx <= box.width && ly >= 0 && ly <= box.height;
-            if (inside) {
-              const nx = (lx / box.width - 0.5) * 2;
-              const ny = (ly / box.height - 0.5) * 2;
-              const maxDeg = box.width > 560 ? 1.25 : 2.0;
-              const tyPx = box.el.tagName === 'A' ? -2 : 0;
-              box.el.style.transform = `perspective(1050px) rotateX(${(-ny * maxDeg).toFixed(2)}deg) rotateY(${(nx * maxDeg).toFixed(2)}deg) translateY(${tyPx}px)`;
-              if (!tilted.has(box.el)) { box.el.classList.add('is-tilting'); tilted.add(box.el); }
-            } else if (tilted.has(box.el)) {
-              box.el.classList.remove('is-tilting');
-              box.el.style.transform = '';
-              tilted.delete(box.el);
-            }
-          }
-        } else {
-          if (lit.has(box.fx)) {
-            box.fx.classList.remove('is-lit');
-            lit.delete(box.fx);
-          }
-          if (tilted.has(box.el)) {
-            box.el.classList.remove('is-tilting');
-            box.el.style.transform = '';
-            tilted.delete(box.el);
-          }
-        }
-      }
+  const sync = () => {
+    const enabled = allowed ?? !motion.matches;
+    toggle.hidden = failed;
+    toggle.querySelector('use').setAttribute('href', '/assets/icons.svg?v=4#i-' + (enabled ? 'pause' : 'play-fill'));
+    toggle.querySelector('span').textContent = enabled ? 'Pause rain' : 'Play rain';
+    if (!enabled || document.hidden || suspended || failed) {
+      video.pause();
+      video.classList.remove('is-moving');
+      return;
     }
-
-    if (active && (Math.abs(tx - sx) > 0.6 || Math.abs(ty - sy) > 0.6)) {
-      frame = requestAnimationFrame(render);
-    }
+    if (!video.hasAttribute('src')) video.src = video.dataset.src;
+    video.play().catch((err) => {
+      if (err.name !== 'AbortError' && video.paused) {
+        allowed = false;
+        sync();
+      }
+    });
   };
 
-  const queue = () => { if (active && !frame && !document.hidden) frame = requestAnimationFrame(render); };
-  addEventListener('pointermove', (e) => {
-    if (document.hidden || document.documentElement.classList.contains('gate-pending')) return;
-    if (!active) { sx = e.clientX; sy = e.clientY; }
-    active = true;
-    tx = e.clientX;
-    ty = e.clientY;
-    spot?.classList.add('on');
-    queue();
-  }, { passive: true });
-  addEventListener('scroll', queue, { passive: true });
-  document.documentElement.addEventListener('pointerleave', clearLighting);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) clearLighting(); });
-
-  // Subtle mirror ripple when clicking ambient open areas
-  document.addEventListener('click', (e) => {
-    if (document.documentElement.classList.contains('gate-pending')) return;
-    if (e.target.closest('a, button, input, .music-dock, .palette, .lightbox, .dc')) return;
-    spawnWaterRipple(e.clientX, e.clientY);
+  video.addEventListener('playing', () => video.classList.add('is-moving'));
+  video.addEventListener('error', () => { failed = true; sync(); });
+  toggle.addEventListener('click', () => {
+    allowed = !(allowed ?? !motion.matches);
+    try { sessionStorage.setItem('adg_rain', allowed ? 'on' : 'off'); } catch {}
+    sync();
   });
-
-  return { refresh, clear: clearLighting };
+  motion.addEventListener('change', () => {
+    allowed = undefined;
+    try { sessionStorage.removeItem('adg_rain'); } catch {}
+    sync();
+  });
+  document.addEventListener('visibilitychange', sync);
+  addEventListener('pagehide', () => { suspended = true; sync(); });
+  addEventListener('pageshow', () => { suspended = false; sync(); });
+  document.addEventListener('adg:entered', sync);
+  sync();
 })();
 
 // Page-scoped mounts (re-initialized cleanly on every SPA page swap)
@@ -321,10 +204,9 @@ function mountDuckAvatar(signal) {
     'press / for commands',
   ];
   let quackIdx = 0;
-  duckAvatarBtn.addEventListener('click', (e) => {
+  duckAvatarBtn.addEventListener('click', () => {
     toast(QUACKS[quackIdx % QUACKS.length]);
     quackIdx++;
-    spawnWaterRipple(e.clientX, e.clientY);
   }, { signal });
 }
 
@@ -344,49 +226,6 @@ function mountReveals(cleanups) {
   } else {
     reveals.forEach((el) => el.classList.add('in'));
   }
-}
-
-function mountRotateWord(signal, cleanups) {
-  const rot = $('[data-rotate]');
-  if (!rot || reduceMotion) return;
-  const words = rot.dataset.rotate.split('|');
-  let index = 0;
-  let rotTimer = 0;
-  let swapTimer = 0;
-
-  const stopRot = () => {
-    clearTimeout(rotTimer);
-    clearTimeout(swapTimer);
-    rotTimer = 0;
-    swapTimer = 0;
-    rot.classList.remove('out', 'in');
-  };
-
-  const scheduleRot = () => {
-    if (signal.aborted || document.hidden || document.documentElement.classList.contains('gate-pending')) return;
-    clearTimeout(rotTimer);
-    rotTimer = setTimeout(() => {
-      if (signal.aborted || document.hidden || document.documentElement.classList.contains('gate-pending')) return;
-      rot.classList.add('out');
-      swapTimer = setTimeout(() => {
-        if (signal.aborted) return;
-        index = (index + 1) % words.length;
-        rot.textContent = words[index];
-        rot.classList.replace('out', 'in');
-        void rot.offsetWidth;
-        rot.classList.remove('in');
-        scheduleRot();
-      }, 300);
-    }, 2600);
-  };
-
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) stopRot();
-    else scheduleRot();
-  }, { signal });
-  document.addEventListener('adg:entered', scheduleRot, { signal });
-  cleanups.push(stopRot);
-  scheduleRot();
 }
 
 // Standalone Discord Profile & Live Rich Activity (Lanyard WebSocket + REST fallback + instant cached hydration)
@@ -852,7 +691,7 @@ const music = (() => {
 
   let volume = Math.min(1, Math.max(0, parseFloat(localStorage.getItem(STORAGE_VOL) ?? '0.38') || 0.38));
   let muted = localStorage.getItem(STORAGE_MUTE) === '1';
-  let minimized = localStorage.getItem(STORAGE_MIN) === '1';
+  let minimized = localStorage.getItem(STORAGE_MIN) !== '0';
   let shuffle = true;
   let playing = false;
   let wantPlay = false;
@@ -932,6 +771,7 @@ const music = (() => {
       el(
         'button',
         { class: 'music-art-btn', id: 'm-art-btn', type: 'button', 'aria-label': 'Play or pause music' },
+        iconSvg('i-music'),
         el('img', { id: 'm-art', alt: '', width: '44', height: '44' }),
         el('span', { class: 'music-eq', id: 'm-eq', 'aria-hidden': 'true' }, el('i'), el('i'), el('i'), el('i')),
       ),
@@ -1119,6 +959,7 @@ const music = (() => {
       btn.className = 'music-q-item' + (i === currentIndex ? ' is-current' : '');
       if (i === currentIndex) btn.setAttribute('aria-current', 'true');
       const artImg = document.createElement('img');
+      artImg.onerror = () => artImg.replaceWith(iconSvg('i-music'));
       artImg.src = t.art;
       artImg.alt = '';
       artImg.width = 32;
@@ -1156,6 +997,8 @@ const music = (() => {
     }
     if (artistEl.textContent !== t.artist) artistEl.textContent = t.artist;
     if (artEl.getAttribute('src') !== t.art) {
+      artEl.hidden = false;
+      artEl.onerror = () => { artEl.hidden = true; };
       artEl.src = t.art;
       artEl.alt = `${t.title} cover art`;
     }
@@ -1189,7 +1032,11 @@ const music = (() => {
       gateTitle.textContent = t.title;
       gateTitle.title = `${t.title} — ${t.artist}`;
     }
-    if (gateArt && t.art) {
+    if (gateArt && t.art && gateArt.getAttribute('src') !== t.art) {
+      gateArt.onerror = () => {
+        gateArt.hidden = true;
+        gateIc?.removeAttribute('hidden');
+      };
       gateArt.src = t.art;
       gateArt.hidden = false;
       gateIc?.toggleAttribute('hidden', true);
@@ -1659,109 +1506,51 @@ const music = (() => {
     play({ fadeIn: false });
   }
 
-  // Unique Mirror Pond Click-to-Enter Portal wiring
+  // Opt in to music explicitly; the video itself is always silent.
   if (hasGate && gateEl) {
-    const lens = $('#gate-lens');
-    const medallion = $('.gate-medallion', gateEl);
-    const glare = $('.gate-glare', gateEl);
-    const ripples = $('#gate-ripples');
-    const rerollBtn = $('#gate-reroll');
+    const enterBtn = $('#gate-enter');
     const muteEnterBtn = $('#gate-enter-muted');
+    const rerollBtn = $('#gate-reroll');
+    const rain = $('#rain-control');
+    if (rain) gateEl.append(rain);
     const behindEls = [$('header.nav'), $('main'), dock].filter(Boolean);
     let entered = false;
 
     behindEls.forEach((el) => { el.inert = true; });
-    requestAnimationFrame(() => gateEl.focus({ preventScroll: true }));
-
-    if (finePointer && !reduceMotion) {
-      let gateFrame = 0;
-      let gx = 0;
-      let gy = 0;
-      gateEl.addEventListener('pointermove', (e) => {
-        if (entered) return;
-        gx = e.clientX;
-        gy = e.clientY;
-        if (gateFrame) return;
-        gateFrame = requestAnimationFrame(() => {
-          gateFrame = 0;
-          if (entered) return;
-          if (lens) {
-            lens.classList.add('on');
-            lens.style.transform = `translate3d(${gx}px, ${gy}px, 0)`;
-          }
-          const nx = (gx / innerWidth - 0.5) * 2;
-          const ny = (gy / innerHeight - 0.5) * 2;
-          if (medallion) medallion.style.transform = `perspective(800px) rotateX(${(-ny * 9).toFixed(2)}deg) rotateY(${(nx * 9).toFixed(2)}deg)`;
-          if (glare) glare.style.transform = `translate3d(${(nx * 28 - 10).toFixed(1)}%, ${(ny * 28 - 10).toFixed(1)}%, 0)`;
-        });
-      }, { passive: true });
-    }
-
-    rerollBtn?.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const rolled = pickRandomIndex(currentIndex);
-      loadTrack(rolled, { autoplay: false });
-    });
+    requestAnimationFrame(() => enterBtn?.focus({ preventScroll: true }));
 
     const onGateKey = (e) => {
-      if (entered) return;
       if (e.key === 'Escape') {
         e.preventDefault();
-        enterSite(true, innerWidth / 2, innerHeight / 2);
-      } else if ((e.key === 'Enter' || e.key === ' ') && !e.target.closest('button, a')) {
-        e.preventDefault();
-        enterSite(false, innerWidth / 2, innerHeight / 2);
+        enterSite(true);
       }
     };
 
-    const enterSite = (startMuted, cx, cy) => {
+    const enterSite = (startMuted) => {
       if (entered) return;
       entered = true;
       removeEventListener('keydown', onGateKey);
       behindEls.forEach((el) => { el.inert = false; });
       try { sessionStorage.setItem('adg_entered', '1'); } catch {}
+      setMuted(startMuted);
+      if (!startMuted) play({ fadeIn: true });
 
-      if (ripples && !reduceMotion) {
-        const rx = cx || innerWidth / 2;
-        const ry = cy || innerHeight / 2;
-        [0, 95, 190].forEach((delay) => {
-          setTimeout(() => {
-            const burst = document.createElement('span');
-            burst.className = 'gate-click-ripple';
-            burst.style.left = `${rx}px`;
-            burst.style.top = `${ry}px`;
-            ripples.append(burst);
-          }, delay);
-        });
-      }
-
-      if (startMuted) {
-        setMuted(true);
-      } else {
-        setMuted(false);
-        play({ fadeIn: true });
-      }
-
+      if (rain) gateEl.before(rain);
       gateEl.classList.add('is-leaving');
+      gateEl.inert = true;
       document.documentElement.classList.remove('gate-pending');
       document.dispatchEvent(new CustomEvent('adg:entered'));
+      $('#profile-title')?.focus({ preventScroll: true });
 
       setTimeout(() => {
         document.documentElement.classList.add('has-entered');
         gateEl.remove();
-      }, reduceMotion ? 10 : 680);
+      }, reduceMotion ? 0 : 260);
     };
 
-    muteEnterBtn?.addEventListener('click', (e) => {
-      e.stopPropagation();
-      enterSite(true, e.clientX, e.clientY);
-    });
-
-    gateEl.addEventListener('click', (e) => {
-      if (e.target.closest('button, a')) return;
-      enterSite(false, e.clientX, e.clientY);
-    });
-
+    rerollBtn?.addEventListener('click', () => loadTrack(pickRandomIndex(currentIndex), { autoplay: false }));
+    muteEnterBtn?.addEventListener('click', () => enterSite(true));
+    enterBtn?.addEventListener('click', () => enterSite(false));
     addEventListener('keydown', onGateKey);
   }
 
@@ -2372,7 +2161,7 @@ const router = (() => {
     };
   };
 
-  // Seed cache with the clean initial DOM BEFORE mountPage mutates .tile-fx / .reveal / #chat
+  // Seed cache with the clean initial DOM BEFORE mountPage mutates .reveal / #chat
   if (currentRoute) {
     const initialSnap = extractPage(document);
     if (initialSnap) pageCache.set(currentRoute, initialSnap);
@@ -2422,7 +2211,6 @@ const router = (() => {
       try { fn(); } catch {}
     }
     pageCleanups = [];
-    tileFx.clear();
   };
 
   const mountPage = () => {
@@ -2435,11 +2223,9 @@ const router = (() => {
     bindImageFallbacks($('main') || document, signal);
     mountDuckAvatar(signal);
     mountReveals(cleanups);
-    mountRotateWord(signal, cleanups);
     mountDiscordPresence(signal, cleanups);
     mountChatDemo(signal, cleanups);
     mountPromptTyper(signal, cleanups);
-    tileFx.refresh();
   };
 
   const scrollToHash = (hash, smooth = false) => {
@@ -2507,6 +2293,8 @@ const router = (() => {
     const oldMain = document.querySelector('main');
     const newMain = document.importNode(entry.mainNode, true);
     newMain.className = entry.mainClass;
+    // The initial home snapshot can be cached while the entry dialog is active.
+    newMain.inert = false;
     if (!reduceMotion && !newMain.classList.contains('home')) {
       newMain.classList.add('page-swap');
     }

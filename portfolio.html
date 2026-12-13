@@ -21,18 +21,19 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400..600&family=Geist+Mono:wght@400..500&display=swap">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@1&text=bot%3F%E2%80%9C%E2%80%9DDescribe%20any%20scene%2C%20choose%20your%20engine%2C%20and%20create.&display=swap">
-<link rel="stylesheet" href="style.css?v=12">
+<link rel="stylesheet" href="style.css?v=13">
 <script src="boot.js?v=1"></script>
-<script src="script.js?v=14" defer></script>
+<script src="script.js?v=15" defer></script>
 </head>
 <body>
 <div class="bg" aria-hidden="true">
-  <div class="bg-aurora"></div>
-  <div class="bg-caustics"></div>
-  <div class="bg-horizon"></div>
-  <div class="bg-spot"></div>
-  <div class="bg-noise"></div>
+  <video id="rain-video" muted loop playsinline preload="none" tabindex="-1"
+    poster="/assets/rain/window.webp" data-src="/assets/rain/window.mp4"></video>
 </div>
+<button class="rain-control" type="button" id="rain-control" hidden>
+  <svg class="i" aria-hidden="true"><use href="/assets/icons.svg?v=4#i-pause"/></svg>
+  <span>Pause rain</span>
+</button>
 
 <header class="nav">
   <a class="brand" href="./"><img src="assets/avatar.png" alt="" width="26" height="26">aDuckGod</a>
