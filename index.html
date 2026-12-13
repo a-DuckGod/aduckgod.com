@@ -14,8 +14,8 @@
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="https://aduckgod.com/assets/og.png">
-<meta name="theme-color" content="#15212b">
-<script src="boot.js?v=2" data-gate></script>
+<meta name="theme-color" content="#1b1b1a">
+<script src="boot.js?v=3" data-gate></script>
 <link rel="canonical" href="https://aduckgod.com/">
 <link rel="icon" href="assets/avatar.png" type="image/png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -23,8 +23,8 @@
 <link rel="preconnect" href="https://api.lanyard.rest" crossorigin>
 <link rel="preconnect" href="https://cdn.discordapp.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400..600&family=Geist+Mono:wght@400..500&display=swap">
-<link rel="stylesheet" href="style.css?v=18">
-<script src="script.js?v=19" defer></script>
+<link rel="stylesheet" href="style.css?v=19">
+<script src="script.js?v=20" defer></script>
 </head>
 <body>
 <div class="bg" aria-hidden="true">
@@ -41,6 +41,7 @@
     <img class="gate-avatar" src="assets/avatar.png" alt="" width="68" height="68"
       fetchpriority="high" data-fallback="assets/duck.svg">
     <p class="gate-brand">aDuckGod</p>
+    <p class="gate-description">Discord bots, video tools and game mods</p>
     <button class="gate-enter" id="gate-enter" type="button">
       Enter with music <svg class="i" aria-hidden="true"><use href="assets/icons.svg?v=4#i-arrow"/></svg>
     </button>
@@ -89,7 +90,7 @@
         <img src="assets/avatar.png" alt="" width="76" height="76" fetchpriority="high"
           data-fallback="assets/duck.svg" data-fallback-class="is-fallback">
       </button>
-      <h1 id="profile-title" tabindex="-1">hi, im <em>duck</em></h1>
+      <h1 id="profile-title" tabindex="-1">hi, im duck</h1>
       <p class="bio">I build Discord bots for Roblox roleplay servers, plus mods for Geometry Dash and Minecraft.</p>
       <nav class="profile-socials" aria-label="Social links">
         <a href="https://discord.gg/JS3cuBQaef" target="_blank" rel="noopener" title="Discord">
@@ -171,17 +172,15 @@
   </section>
 
     <nav class="profile-work" aria-label="Work and commissions">
-      <a href="portfolio.html#greenville"><span><b>Greenville Roleplay Bot</b><small>Featured project</small></span><svg class="i" aria-hidden="true"><use href="assets/icons.svg?v=4#i-arrow"/></svg></a>
-      <a href="portfolio.html#pricing"><span><b>Custom Discord bots</b><small>Commissions open · from $5 · 2–5 days</small></span><svg class="i" aria-hidden="true"><use href="assets/icons.svg?v=4#i-arrow"/></svg></a>
+      <a href="portfolio.html#greenville"><img src="assets/bot-avatar.jpg" alt="" width="42" height="42"><span><b>Greenville Roleplay Bot</b><small>View project and demo</small></span><svg class="i" aria-hidden="true"><use href="assets/icons.svg?v=4#i-arrow"/></svg></a>
+      <a href="portfolio.html#pricing"><span><b>Bot commissions</b><small>From $5 · 2–5 days</small></span><svg class="i" aria-hidden="true"><use href="assets/icons.svg?v=4#i-arrow"/></svg></a>
     </nav>
+    <footer class="home-foot">
+      <span>© <span data-year>2026</span> aDuckGod</span>
+      <span class="hint">Press <kbd>/</kbd> for commands · <kbd>M</kbd> mute</span>
+    </footer>
+    </div>
   </div>
-
-  </div>
-
-  <footer class="home-foot">
-    <span>© <span data-year>2026</span> aDuckGod</span>
-    <span class="hint">Press <kbd>/</kbd> for commands · <kbd>M</kbd> mute</span>
-  </footer>
 </main>
 
 <div class="toast" role="status" aria-live="polite"></div>

@@ -21,7 +21,7 @@ if (document.currentScript && document.currentScript.hasAttribute('data-gate')) 
   const apply = () => {
     const dark = choice === 'dark' || (choice !== 'light' && system.matches);
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-    document.querySelector('meta[name="theme-color"]').content = dark ? '#15212b' : '#dbe8ef';
+    document.querySelector('meta[name="theme-color"]').content = dark ? '#1b1b1a' : '#dbe8ef';
     const button = document.querySelector('.theme-toggle');
     if (button) {
       button.setAttribute('aria-checked', String(dark));

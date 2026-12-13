@@ -7,10 +7,12 @@ def test_reflection(browser):
     page = browser.new_page(viewport={"width": 1366, "height": 768})
     page.goto("http://localhost:8000/", wait_until="domcontentloaded")
     page.click("#gate-enter-muted")
-    cursor = page.locator(".avatar").evaluate("e => getComputedStyle(e).cursor")
-    assert "webbed-foot.svg" in cursor and cursor.endswith("2 2, pointer")
+    for selector in [".avatar", ".tabs a:last-child", ".profile-work a:first-child"]:
+        assert page.locator(selector).evaluate("e => getComputedStyle(e).cursor") == "pointer"
     for selector in [".bio", "#m-vol", "#m-scrub"]:
-        assert "webbed-foot" not in page.locator(selector).evaluate("e => getComputedStyle(e).cursor")
+        assert "url(" not in page.locator(selector).evaluate("e => getComputedStyle(e).cursor")
+    assert page.locator(".bio").evaluate("e => getComputedStyle(e).userSelect") == "none"
+    assert page.locator(".dc-prof-handle").evaluate("e => getComputedStyle(e).userSelect") == "text"
     sheet = page.locator(".profile-sheet")
     sheet.hover()
     page.wait_for_selector(".profile-sheet.reflecting")
@@ -18,20 +20,27 @@ def test_reflection(browser):
 
     # A burst should only draw at the last coordinate, without an idle loop.
     assert sheet.evaluate("""async s => {
-        const rect = s.getBoundingClientRect();
+        const stage = s.closest('.profile-stage');
+        const rect = stage.getBoundingClientRect();
         const mutations = [];
         const observer = new MutationObserver(records => mutations.push(...records));
         observer.observe(s, { attributes: true, attributeFilter: ['style'] });
         const tick = () => new Promise(resolve => requestAnimationFrame(resolve));
         for (let x = 10; x <= 30; x++) {
-            s.dispatchEvent(new PointerEvent('pointermove', {
+            stage.dispatchEvent(new PointerEvent('pointermove', {
                 pointerType: 'mouse', clientX: rect.left + x, clientY: rect.top + 20
             }));
         }
         await tick();
+        const firstFrame = mutations.length;
         await tick();
         observer.disconnect();
-        return mutations.length === 1 && s.style.getPropertyValue('--reflection') === '30px 20px';
+        const point = s.style.getPropertyValue('--reflection').split(' ');
+        const matches = (value, expected) =>
+            value.endsWith('%') && Math.abs(parseFloat(value) - expected) < .01;
+        // One draw writes a reflection point, pitch and yaw, then stops.
+        return firstFrame === 3 && mutations.length === firstFrame &&
+            matches(point[0], 3000 / rect.width) && matches(point[1], 2000 / rect.height);
     }""")
     page.keyboard.press("Tab")
     assert not page.locator(".reflecting").count()
@@ -61,7 +70,7 @@ def test_touch(browser):
     page = browser.new_page(has_touch=True, viewport={"width": 390, "height": 844})
     page.goto("http://localhost:8000/", wait_until="domcontentloaded")
     page.tap("#gate-enter-muted")
-    assert "webbed-foot" not in page.locator(".avatar").evaluate("e => getComputedStyle(e).cursor")
+    assert page.locator(".avatar").evaluate("e => getComputedStyle(e).cursor") == "pointer"
     page.tap(".avatar")
     assert "quack" in page.inner_text(".toast")
     assert not page.locator(".reflecting").count()

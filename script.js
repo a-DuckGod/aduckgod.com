@@ -1613,8 +1613,9 @@ const COMMANDS = [
   { name: 'discord', desc: 'Join my Discord server', icon: 'discord', tag: '↗', run: () => openTab(CONFIG.discordInvite) },
   { name: 'portfolio', desc: 'Projects, bot demo and pricing', icon: 'grid', run: () => go('/portfolio.html') },
   { name: 'greenville', desc: 'Greenville Roleplay Bot', icon: 'bot', run: () => go('/portfolio.html#greenville') },
+  { name: 'reflekt', desc: 'Video export for Premiere Pro', icon: 'code', run: () => go('/portfolio.html#reflekt') },
   { name: 'pricing', desc: 'What I build and what it costs', icon: 'tag', run: () => go('/portfolio.html#pricing') },
-  { name: 'demo', desc: 'Try the live bot demo', icon: 'play', run: () => go('/portfolio.html#chat') },
+  { name: 'demo', desc: 'Try the simulated bot demo', icon: 'play', run: () => go('/portfolio.html#greenville-demo') },
   { name: 'music', desc: 'Play or pause background music', icon: 'music', run: () => music?.togglePlay() },
   { name: 'skip', desc: 'Skip to next random track', icon: 'next', run: () => music?.next({ announce: true }) },
   { name: 'mute', desc: 'Mute or unmute background music', icon: 'mute', run: () => music?.toggleMute(true) },
@@ -1965,6 +1966,11 @@ function mountChatDemo(signal, cleanups) {
     gem.toggleAttribute('hidden', role !== 'booster');
     ea.classList.toggle('is-mentioned', role === 'booster');
     clearReplies();
+    // Keep the Early Access action visible when changing roles, including
+    // after the release message has scrolled past it on a narrow screen.
+    if (!ea.classList.contains('is-pending')) {
+      log.scrollTop += ea.getBoundingClientRect().bottom - log.getBoundingClientRect().bottom + 8;
+    }
   }, { signal }));
 
   const io = new IntersectionObserver(([entry], observer) => {
@@ -2221,7 +2227,7 @@ const router = (() => {
         const entry = extractPage(doc);
         if (entry) {
           pageCache.set(route, entry);
-          // Warm extra Google Fonts (e.g. Instrument Serif) in the background before the user clicks
+          // Warm extra styles in the background before the user clicks
           ensureStyles(entry.extraStyles);
         }
         return entry;
