@@ -14,7 +14,8 @@
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="https://aduckgod.com/assets/og.png">
-<meta name="theme-color" content="#08080a">
+<meta name="theme-color" content="#1b1b1a">
+<script src="boot.js?v=4" data-gate></script>
 <link rel="canonical" href="https://aduckgod.com/">
 <link rel="icon" href="assets/avatar.png" type="image/png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -22,43 +23,29 @@
 <link rel="preconnect" href="https://api.lanyard.rest" crossorigin>
 <link rel="preconnect" href="https://cdn.discordapp.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400..600&family=Geist+Mono:wght@400..500&display=swap">
-<link rel="stylesheet" href="style.css?v=12">
-<script src="boot.js?v=1" data-gate></script>
-<script src="script.js?v=14" defer></script>
+<link rel="stylesheet" href="style.css?v=24">
+<script src="script.js?v=25" data-main-script defer></script>
 </head>
 <body>
 <div class="bg" aria-hidden="true">
-  <div class="bg-aurora"></div>
-  <div class="bg-caustics"></div>
-  <div class="bg-horizon"></div>
-  <div class="bg-spot"></div>
-  <div class="bg-noise"></div>
+  <video id="rain-video" muted loop playsinline preload="none" tabindex="-1"
+    poster="/assets/rain/window.webp" data-src="/assets/rain/window.mp4"></video>
 </div>
+<button class="rain-control" type="button" id="rain-control" hidden>
+  <svg class="i" aria-hidden="true"><use href="/assets/icons.svg?v=4#i-pause"/></svg>
+  <span>Pause rain</span>
+</button>
 
 <div class="enter-gate" id="enter-gate" role="dialog" aria-modal="true" aria-label="Enter aDuckGod" tabindex="-1">
-  <div class="gate-caustic" aria-hidden="true"></div>
-  <div class="gate-lens" id="gate-lens" aria-hidden="true"></div>
-  <div class="gate-ripples" id="gate-ripples" aria-hidden="true"></div>
-  <div class="gate-spacer" aria-hidden="true"></div>
-
   <div class="gate-center" id="gate-card">
-    <div class="gate-medallion">
-      <span class="gate-wave" style="--w:0" aria-hidden="true"></span>
-      <span class="gate-wave" style="--w:1" aria-hidden="true"></span>
-      <span class="gate-wave" style="--w:2" aria-hidden="true"></span>
-      <span class="gate-halo" aria-hidden="true"></span>
-      <span class="gate-coin">
-        <img src="assets/avatar.png" alt="" width="102" height="102" fetchpriority="high" data-fallback="assets/duck.svg" data-fallback-class="is-fallback">
-        <span class="gate-glare" aria-hidden="true"></span>
-      </span>
-    </div>
-
+    <img class="gate-avatar" src="assets/avatar.png" alt="" width="68" height="68"
+      fetchpriority="high" data-fallback="assets/duck.svg">
     <p class="gate-brand">aDuckGod</p>
-    <p class="gate-cta">
-      <span class="gate-eq" aria-hidden="true"><i></i><i></i><i></i></span>
-      <span class="gate-cta-desktop">Click anywhere to enter</span>
-      <span class="gate-cta-touch">Tap anywhere to enter</span>
-    </p>
+    <p class="gate-description">Discord bots, video tools and game mods</p>
+    <button class="gate-enter" id="gate-enter" type="button">
+      Enter with music <svg class="i" aria-hidden="true"><use href="assets/icons.svg?v=4#i-arrow"/></svg>
+    </button>
+    <button class="gate-mute-btn" id="gate-enter-muted" type="button">Enter muted</button>
 
     <div class="gate-track" id="gate-track">
       <span class="gate-track-art-wrap">
@@ -75,75 +62,54 @@
     </div>
   </div>
 
-  <div class="gate-foot">
-    <button class="gate-mute-btn" id="gate-enter-muted" type="button">Enter muted</button>
-  </div>
 </div>
 
 <header class="nav">
-  <a class="brand" href="./"><img src="assets/avatar.png" alt="" width="26" height="26">aDuckGod</a>
+  <a class="brand" href="./">aDuckGod</a>
   <nav class="tabs" aria-label="Main">
     <a href="./" aria-current="page">Home</a>
     <a href="portfolio.html">Portfolio</a>
   </nav>
-  <button class="cmd" type="button" data-palette aria-label="Open command menu"><span class="cmd-label">Commands</span><kbd>/</kbd></button>
+  <button class="cmd" type="button" data-palette aria-label="Open command menu" aria-haspopup="dialog" title="Commands (/)">
+    <svg class="i" aria-hidden="true"><use href="/assets/icons.svg?v=4#i-search"/></svg>
+    <span class="cmd-label">Commands</span><kbd>/</kbd>
+  </button>
+  <button class="theme-toggle" type="button" aria-label="Dark mode" role="switch" aria-checked="false">
+    <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path class="moon" d="M20.8 14.5A9.2 9.2 0 0 1 9.5 3.2a9.2 9.2 0 1 0 11.3 11.3Z"/>
+      <g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></g>
+    </svg>
+  </button>
 </header>
 
 <main class="home">
-  <div class="bento">
-    <section class="tile profile" style="--i:0" aria-label="About">
-      <div class="who">
-        <button class="avatar" type="button" id="duck-avatar-btn" aria-label="Say hi to duck">
-          <span class="avatar-ring"></span>
-          <img src="assets/avatar.png" alt="" width="64" height="64" fetchpriority="high" data-fallback="assets/duck.svg" data-fallback-class="is-fallback">
-        </button>
-        <span>
-          <span class="who-name">aDuckGod</span>
-          <span class="who-role">Discord bot developer</span>
-        </span>
-      </div>
-      <h1>hi, im duck</h1>
-      <p class="rotline">
-        <span class="sr-only">I make Discord bots, Minecraft mods, Geometry Dash mods, shaders, websites and AI tools.</span>
-        <span aria-hidden="true">I make <span class="rot" data-rotate="Discord bots|Minecraft mods|GD mods|shaders|websites|AI tools">Discord bots</span></span>
-      </p>
-      <p class="bio">Mostly for Roblox roleplay servers: session systems, setup wizards and role-gated buttons, all in Python.</p>
-      <div class="actions">
-        <a class="btn btn-primary" href="portfolio.html">View portfolio<svg class="i go"><use href="assets/icons.svg?v=4#i-arrow"/></svg></a>
-        <a class="btn btn-ghost" href="https://discord.gg/JS3cuBQaef" target="_blank" rel="noopener"><svg class="i"><use href="assets/icons.svg?v=4#i-discord"/></svg>Join Discord</a>
-      </div>
+  <div class="profile-stage">
+    <div class="profile-sheet lens">
+    <section class="profile" aria-labelledby="profile-title">
+      <button class="avatar" type="button" id="duck-avatar-btn" aria-label="Say hi to duck">
+        <img src="assets/avatar.png" alt="" width="76" height="76" fetchpriority="high"
+          data-fallback="assets/duck.svg" data-fallback-class="is-fallback">
+      </button>
+      <h1 id="profile-title" tabindex="-1">hi, im duck</h1>
+      <p class="bio">I build Discord bots for Roblox roleplay servers, plus mods for Geometry Dash and Minecraft.</p>
+      <nav class="profile-socials" aria-label="Social links">
+        <a href="https://discord.gg/JS3cuBQaef" target="_blank" rel="noopener" title="Discord">
+          <svg class="i" aria-hidden="true"><use href="assets/icons.svg?v=4#i-discord"/></svg><span>Discord</span>
+        </a>
+        <a href="https://github.com/a-DuckGod" target="_blank" rel="noopener" title="GitHub">
+          <svg class="i" aria-hidden="true"><use href="assets/icons.svg?v=4#i-github"/></svg><span>GitHub</span>
+        </a>
+        <a href="https://www.youtube.com/@aDuckGod" target="_blank" rel="noopener" title="YouTube">
+          <svg class="i" aria-hidden="true"><use href="assets/icons.svg?v=4#i-youtube"/></svg><span>YouTube</span>
+        </a>
+        <a href="https://www.twitch.tv/a_duckgod" target="_blank" rel="noopener" title="Twitch">
+          <svg class="i" aria-hidden="true"><use href="assets/icons.svg?v=4#i-twitch"/></svg><span>Twitch</span>
+        </a>
+      </nav>
     </section>
 
-    <section class="tile commissions" style="--i:1" aria-label="Commissions">
-      <div class="tile-top">
-        <span class="label">Commissions</span>
-        <span class="avail-pill"><span class="dot pulse"></span>Open</span>
-      </div>
-      <div>
-        <p class="status-title">Custom bots, built to order</p>
-        <p class="status-sub">Session systems, setup wizards, server setup &amp; hosting.</p>
-      </div>
-      <div class="status-foot">
-        <a class="status-link" href="portfolio.html#pricing">Bots from <b>$5</b><svg class="i go"><use href="assets/icons.svg?v=4#i-arrow"/></svg></a>
-        <span class="turnaround">2–5 day delivery</span>
-      </div>
-    </section>
-
-    <a class="tile feature" href="portfolio.html#greenville" style="--i:2">
-      <div class="tile-top">
-        <span class="label">Featured project</span>
-        <span class="arrow-circle"><svg class="i"><use href="assets/icons.svg?v=4#i-arrow"/></svg></span>
-      </div>
-      <div>
-        <h2>Greenville Roleplay Bot</h2>
-        <p>Multi-server session bot with a setup wizard and role-gated join buttons.</p>
-      </div>
-      <div class="chips"><span class="chip">/startup</span><span class="chip">/ea</span><span class="chip">/release</span><span class="chip">/config wizard</span></div>
-    </a>
-  </div>
-
-  <!-- Standalone Discord Profile & Live Rich Activity widget (guns.lol style) -->
-  <section class="tile dc-presence" id="discord-card" data-activity="idle" style="--i:3" aria-label="Discord Profile and Live Activity">
+  <!-- Discord presence and live activity -->
+  <section class="dc-presence" id="discord-card" data-activity="idle" aria-label="Discord Profile and Live Activity">
     <div class="dc-prof">
       <a class="dc-prof-link" id="dc-profile-link" href="https://discord.com/users/1131237914957840525" target="_blank" rel="noopener" aria-label="Open aDuckGod's Discord profile"></a>
 
@@ -205,33 +171,17 @@
     </div>
   </section>
 
-  <div class="social-row">
-    <a class="tile social" href="https://discord.gg/JS3cuBQaef" target="_blank" rel="noopener" style="--i:4;--c:#5865f2">
-      <span class="social-ic"><svg><use href="assets/icons.svg?v=4#i-discord"/></svg></span>
-      <svg class="i corner"><use href="assets/icons.svg?v=4#i-out"/></svg>
-      <span class="social-txt"><b>Discord</b><span>Join server</span></span>
-    </a>
-    <a class="tile social" href="https://github.com/a-DuckGod" target="_blank" rel="noopener" style="--i:5;--c:#f0f6fc;--on:#0d1117">
-      <span class="social-ic"><svg><use href="assets/icons.svg?v=4#i-github"/></svg></span>
-      <svg class="i corner"><use href="assets/icons.svg?v=4#i-out"/></svg>
-      <span class="social-txt"><b>GitHub</b><span>Code &amp; projects</span></span>
-    </a>
-    <a class="tile social" href="https://www.youtube.com/@aDuckGod" target="_blank" rel="noopener" style="--i:6;--c:#ff3040">
-      <span class="social-ic"><svg><use href="assets/icons.svg?v=4#i-youtube"/></svg></span>
-      <svg class="i corner"><use href="assets/icons.svg?v=4#i-out"/></svg>
-      <span class="social-txt"><b>YouTube</b><span>Videos</span></span>
-    </a>
-    <a class="tile social" href="https://www.twitch.tv/a_duckgod" target="_blank" rel="noopener" style="--i:7;--c:#a970ff">
-      <span class="social-ic"><svg><use href="assets/icons.svg?v=4#i-twitch"/></svg></span>
-      <svg class="i corner"><use href="assets/icons.svg?v=4#i-out"/></svg>
-      <span class="social-txt"><b>Twitch</b><span>Streams</span></span>
-    </a>
+    <nav class="profile-work" aria-label="Work and commissions">
+      <a href="portfolio.html#greenville"><img src="assets/bot-avatar.jpg" alt="" width="42" height="42"><span><b>Greenville Roleplay Bot</b><small>View project and demo</small></span><svg class="i" aria-hidden="true"><use href="assets/icons.svg?v=4#i-arrow"/></svg></a>
+      <a class="profile-reflekt" href="portfolio.html#reflekt"><img src="assets/reflekt.svg" alt="" width="42" height="42" loading="lazy"><span><b>Reflekt</b><small>Premiere Pro exporter</small></span><svg class="i" aria-hidden="true"><use href="assets/icons.svg?v=4#i-arrow"/></svg></a>
+      <a href="portfolio.html#pricing"><span><b>Bot commissions</b><small>From $5 · 2–5 days</small></span><svg class="i" aria-hidden="true"><use href="assets/icons.svg?v=4#i-arrow"/></svg></a>
+    </nav>
+    <footer class="home-foot">
+      <span>© <span data-year>2026</span> aDuckGod</span>
+      <span class="hint">Press <kbd>/</kbd> for commands · <kbd>M</kbd> mute</span>
+    </footer>
+    </div>
   </div>
-
-  <footer class="home-foot">
-    <span>© <span data-year>2026</span> aDuckGod</span>
-    <span class="hint">Press <kbd>/</kbd> for commands · <kbd>M</kbd> mute</span>
-  </footer>
 </main>
 
 <div class="toast" role="status" aria-live="polite"></div>

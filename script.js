@@ -56,7 +56,6 @@ const CONFIG = {
 const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const finePointer = matchMedia('(hover: hover) and (pointer: fine)').matches;
 const ICONS = '/assets/icons.svg?v=4';
 
 // Pause non-essential CSS animations whenever tab is hidden to keep audio/tab-switches silky smooth
@@ -70,7 +69,7 @@ const syncHiddenClass = () => {
 document.addEventListener('visibilitychange', syncHiddenClass);
 addEventListener('pageshow', () => document.documentElement.classList.remove('page-hidden'));
 
-// Navigating from Portfolio / 404 back to Home shouldn't re-trigger the Mirror Pond enter gate
+// Navigating from Portfolio / 404 back to Home shouldn't re-trigger the music choice
 if (!$('#enter-gate')) {
   try { sessionStorage.setItem('adg_entered', '1'); } catch {}
 }
@@ -140,175 +139,148 @@ document.addEventListener('click', (e) => {
   }
 });
 
-function spawnWaterRipple(cx, cy) {
-  if (reduceMotion || !cx || !cy) return;
-  const r = document.createElement('span');
-  r.className = 'water-ripple';
-  r.style.left = `${cx}px`;
-  r.style.top = `${cy}px`;
-  document.body.append(r);
-  setTimeout(() => r.remove(), 780);
-}
+// Keep one decorative video across soft navigation. The still image works without JS.
+(() => {
+  const video = $('#rain-video');
+  const toggle = $('#rain-control');
+  if (!video || !toggle) return;
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  let allowed;
+  let blocked = null;
+  let suspended = false;
+  let pending = false;
+  let requestId = 0;
+  try {
+    const saved = sessionStorage.getItem('adg_rain');
+    if (saved !== null) allowed = saved === 'on';
+  } catch {}
 
-// Persistent reflective cursor lighting, subtle 3D glass tilt & ambient water click ripples
-const tileFx = (() => {
-  if (!finePointer || reduceMotion) return { refresh() {}, clear() {} };
-
-  const spot = $('.bg-spot');
-  const fxByTile = new Map();
-  let tiles = [];
-  let tiltable = new Set();
-
-  const lit = new Set();
-  const tilted = new Set();
-  let boxes = null;
-  let active = false;
-  let tx = 0;
-  let ty = 0;
-  let sx = 0;
-  let sy = 0;
-  let lastPx = NaN;
-  let lastPy = NaN;
-  let frame = 0;
-
-  const measure = () => {
-    boxes = tiles.map((el) => {
-      let left = 0;
-      let top = 0;
-      for (let n = el; n; n = n.offsetParent) {
-        left += n.offsetLeft;
-        top += n.offsetTop;
-      }
-      return {
-        el,
-        fx: fxByTile.get(el),
-        left,
-        top,
-        width: el.offsetWidth,
-        height: el.offsetHeight,
-        right: left + el.offsetWidth,
-        bottom: top + el.offsetHeight,
-      };
-    });
-  };
-
-  const clearLighting = () => {
-    active = false;
-    if (frame) { cancelAnimationFrame(frame); frame = 0; }
-    lastPx = NaN;
-    lastPy = NaN;
-    spot?.classList.remove('on');
-    lit.forEach((fx) => fx.classList.remove('is-lit'));
-    lit.clear();
-    tilted.forEach((el) => {
-      el.classList.remove('is-tilting');
-      el.style.transform = '';
-    });
-    tilted.clear();
-  };
-
-  const refresh = () => {
-    clearLighting();
-    fxByTile.clear();
-    tiles = $$('.tile');
-    tiltable = new Set($$('.profile, .commissions, .feature, .dc-presence, .social, .price, .card, .nf-card'));
-    tiles.forEach((el) => {
-      let fx = el.querySelector(':scope > .tile-fx');
-      if (!fx) {
-        fx = document.createElement('span');
-        fx.className = 'tile-fx';
-        fx.setAttribute('aria-hidden', 'true');
-        el.prepend(fx);
-      }
-      fxByTile.set(el, fx);
-    });
-    boxes = null;
-  };
-
-  new ResizeObserver(() => { boxes = null; lastPx = NaN; }).observe(document.body);
-  document.fonts?.ready?.then(() => { boxes = null; lastPx = NaN; });
-
+  const visible = () => !suspended && !document.hidden && document.visibilityState === 'visible';
+  const enabled = () => !blocked && (allowed ?? !motion.matches);
   const render = () => {
-    frame = 0;
-    if (document.hidden || document.documentElement.classList.contains('gate-pending')) return;
-    sx += (tx - sx) * 0.18;
-    sy += (ty - sy) * 0.18;
-    if (spot) spot.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0)`;
-
-    const px = Math.round(tx + scrollX);
-    const py = Math.round(ty + scrollY);
-    if (px !== lastPx || py !== lastPy) {
-      lastPx = px;
-      lastPy = py;
-      if (!boxes) measure();
-      for (const box of boxes) {
-        const near = px > box.left - 160 && px < box.right + 160 && py > box.top - 160 && py < box.bottom + 160;
-        if (near) {
-          const lx = px - box.left;
-          const ly = py - box.top;
-          box.fx.style.setProperty('--mx', `${lx}px`);
-          box.fx.style.setProperty('--my', `${ly}px`);
-          if (!lit.has(box.fx)) { box.fx.classList.add('is-lit'); lit.add(box.fx); }
-
-          if (tiltable.has(box.el)) {
-            const inside = lx >= 0 && lx <= box.width && ly >= 0 && ly <= box.height;
-            if (inside) {
-              const nx = (lx / box.width - 0.5) * 2;
-              const ny = (ly / box.height - 0.5) * 2;
-              const maxDeg = box.width > 560 ? 1.25 : 2.0;
-              const tyPx = box.el.tagName === 'A' ? -2 : 0;
-              box.el.style.transform = `perspective(1050px) rotateX(${(-ny * maxDeg).toFixed(2)}deg) rotateY(${(nx * maxDeg).toFixed(2)}deg) translateY(${tyPx}px)`;
-              if (!tilted.has(box.el)) { box.el.classList.add('is-tilting'); tilted.add(box.el); }
-            } else if (tilted.has(box.el)) {
-              box.el.classList.remove('is-tilting');
-              box.el.style.transform = '';
-              tilted.delete(box.el);
-            }
-          }
-        } else {
-          if (lit.has(box.fx)) {
-            box.fx.classList.remove('is-lit');
-            lit.delete(box.fx);
-          }
-          if (tilted.has(box.el)) {
-            box.el.classList.remove('is-tilting');
-            box.el.style.transform = '';
-            tilted.delete(box.el);
-          }
-        }
-      }
+    toggle.hidden = false;
+    toggle.querySelector('use').setAttribute('href', '/assets/icons.svg?v=4#i-' + (enabled() ? 'pause' : 'play-fill'));
+    const label = enabled() ? 'Pause rain' : 'Play rain';
+    toggle.querySelector('span').textContent = label;
+    toggle.title = label;
+  };
+  const stop = () => {
+    ++requestId;
+    pending = false;
+    video.autoplay = false;
+    video.pause();
+    video.classList.remove('is-moving');
+  };
+  const fallback = (reason) => {
+    // A browser veto is not a saved preference. Keep the poster and Play button.
+    blocked = reason;
+    stop();
+    render();
+  };
+  const sync = async () => {
+    render();
+    if (!enabled() || !visible()) {
+      stop();
+      return;
     }
-
-    if (active && (Math.abs(tx - sx) > 0.6 || Math.abs(ty - sy) > 0.6)) {
-      frame = requestAnimationFrame(render);
+    if (pending || !video.paused) return;
+    const id = ++requestId;
+    pending = true;
+    // WebKit checks on-screen visibility for native autoplay. Show the same
+    // poster while loading, and only attach the source after the checks above.
+    video.muted = true;
+    video.classList.add('is-moving');
+    video.autoplay = true;
+    if (!video.hasAttribute('src')) video.src = video.dataset.src;
+    else if (video.error) video.load();
+    try {
+      await video.play();
+    } catch (err) {
+      if (id === requestId && video.paused) fallback(err?.name || 'error');
+    } finally {
+      if (id === requestId) pending = false;
     }
   };
 
-  const queue = () => { if (active && !frame && !document.hidden) frame = requestAnimationFrame(render); };
-  addEventListener('pointermove', (e) => {
-    if (document.hidden || document.documentElement.classList.contains('gate-pending')) return;
-    if (!active) { sx = e.clientX; sy = e.clientY; }
-    active = true;
-    tx = e.clientX;
-    ty = e.clientY;
-    spot?.classList.add('on');
-    queue();
-  }, { passive: true });
-  addEventListener('scroll', queue, { passive: true });
-  document.documentElement.addEventListener('pointerleave', clearLighting);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) clearLighting(); });
-
-  // Subtle mirror ripple when clicking ambient open areas
-  document.addEventListener('click', (e) => {
-    if (document.documentElement.classList.contains('gate-pending')) return;
-    if (e.target.closest('a, button, input, .music-dock, .palette, .lightbox, .dc')) return;
-    spawnWaterRipple(e.clientX, e.clientY);
+  video.addEventListener('playing', () => {
+    if (!enabled() || !visible()) stop();
   });
-
-  return { refresh, clear: clearLighting };
+  video.addEventListener('pause', () => {
+    if (video.paused && !pending && enabled() && visible()) fallback('paused');
+  });
+  video.addEventListener('error', () => {
+    if (video.error) fallback('error');
+  });
+  toggle.addEventListener('click', () => {
+    allowed = !enabled();
+    blocked = null;
+    try { sessionStorage.setItem('adg_rain', allowed ? 'on' : 'off'); } catch {}
+    sync();
+  });
+  motion.addEventListener('change', () => {
+    if (motion.matches && allowed === true) {
+      allowed = undefined;
+      try { sessionStorage.removeItem('adg_rain'); } catch {}
+    }
+    sync();
+  });
+  document.addEventListener('visibilitychange', sync);
+  addEventListener('pagehide', () => { suspended = true; sync(); });
+  addEventListener('pageshow', () => { suspended = false; sync(); });
+  // A gate tap can authorize a denied initial autoplay, never override Pause.
+  document.addEventListener('adg:entered', () => {
+    if (blocked !== 'NotAllowedError' || !visible() || motion.matches ||
+        allowed === false || navigator.userActivation?.isActive === false) return;
+    blocked = null;
+    sync();
+  }, { once: true });
+  sync();
 })();
 
 // Page-scoped mounts (re-initialized cleanly on every SPA page swap)
+function mountReflection(signal) {
+  const stage = $('.profile-stage');
+  const sheet = $('.profile-sheet', stage || document);
+  if (!stage || !sheet) return;
+  const enabled = matchMedia('(any-hover: hover) and (any-pointer: fine) and (prefers-reduced-motion: no-preference)');
+  let frame = 0;
+  let x, y;
+
+  const clear = () => {
+    cancelAnimationFrame(frame);
+    frame = 0;
+    sheet.classList.remove('reflecting');
+    for (const key of ['--reflection', '--pitch', '--yaw']) sheet.style.removeProperty(key);
+  };
+  const draw = () => {
+    frame = 0;
+    const rect = stage.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const mx = Math.max(0, Math.min(1, (x - rect.left) / rect.width));
+    const my = Math.max(0, Math.min(1, (y - rect.top) / rect.height));
+    sheet.style.setProperty('--reflection', (mx * 100) + '% ' + (my * 100) + '%');
+    sheet.style.setProperty('--pitch', (2.4 * (.5 - my)).toFixed(2) + 'deg');
+    sheet.style.setProperty('--yaw', (3.6 * (mx - .5)).toFixed(2) + 'deg');
+    sheet.classList.add('reflecting');
+  };
+
+  stage.addEventListener('pointermove', (event) => {
+    if (!enabled.matches || event.pointerType !== 'mouse') return;
+    x = event.clientX;
+    y = event.clientY;
+    if (!frame) frame = requestAnimationFrame(draw);
+  }, { signal });
+  stage.addEventListener('pointerdown', (event) => {
+    if (event.pointerType !== 'mouse') clear();
+  }, { signal });
+  stage.addEventListener('pointerleave', clear, { signal });
+  stage.addEventListener('pointercancel', clear, { signal });
+  document.addEventListener('keydown', clear, { signal });
+  window.addEventListener('blur', clear, { signal });
+  enabled.addEventListener('change', clear, { signal });
+  signal.addEventListener('abort', clear, { once: true });
+}
+
 function mountDuckAvatar(signal) {
   const duckAvatarBtn = $('#duck-avatar-btn');
   if (!duckAvatarBtn) return;
@@ -321,10 +293,9 @@ function mountDuckAvatar(signal) {
     'press / for commands',
   ];
   let quackIdx = 0;
-  duckAvatarBtn.addEventListener('click', (e) => {
+  duckAvatarBtn.addEventListener('click', () => {
     toast(QUACKS[quackIdx % QUACKS.length]);
     quackIdx++;
-    spawnWaterRipple(e.clientX, e.clientY);
   }, { signal });
 }
 
@@ -344,49 +315,6 @@ function mountReveals(cleanups) {
   } else {
     reveals.forEach((el) => el.classList.add('in'));
   }
-}
-
-function mountRotateWord(signal, cleanups) {
-  const rot = $('[data-rotate]');
-  if (!rot || reduceMotion) return;
-  const words = rot.dataset.rotate.split('|');
-  let index = 0;
-  let rotTimer = 0;
-  let swapTimer = 0;
-
-  const stopRot = () => {
-    clearTimeout(rotTimer);
-    clearTimeout(swapTimer);
-    rotTimer = 0;
-    swapTimer = 0;
-    rot.classList.remove('out', 'in');
-  };
-
-  const scheduleRot = () => {
-    if (signal.aborted || document.hidden || document.documentElement.classList.contains('gate-pending')) return;
-    clearTimeout(rotTimer);
-    rotTimer = setTimeout(() => {
-      if (signal.aborted || document.hidden || document.documentElement.classList.contains('gate-pending')) return;
-      rot.classList.add('out');
-      swapTimer = setTimeout(() => {
-        if (signal.aborted) return;
-        index = (index + 1) % words.length;
-        rot.textContent = words[index];
-        rot.classList.replace('out', 'in');
-        void rot.offsetWidth;
-        rot.classList.remove('in');
-        scheduleRot();
-      }, 300);
-    }, 2600);
-  };
-
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) stopRot();
-    else scheduleRot();
-  }, { signal });
-  document.addEventListener('adg:entered', scheduleRot, { signal });
-  cleanups.push(stopRot);
-  scheduleRot();
 }
 
 // Standalone Discord Profile & Live Rich Activity (Lanyard WebSocket + REST fallback + instant cached hydration)
@@ -845,18 +773,23 @@ const music = (() => {
     try { savedSession = JSON.parse(sessionStorage.getItem(SESS_STATE) || 'null'); } catch {}
   }
 
-  const lastPlayed = Number(localStorage.getItem(STORAGE_LAST) ?? -1);
+  const readSetting = (key) => {
+    try { return localStorage.getItem(key); } catch { return null; }
+  };
+  const lastPlayed = Number(readSetting(STORAGE_LAST) ?? -1);
   let currentIndex = Number.isInteger(savedSession?.idx) && tracks[savedSession.idx]
     ? savedSession.idx
     : pickRandomIndex(lastPlayed);
 
-  let volume = Math.min(1, Math.max(0, parseFloat(localStorage.getItem(STORAGE_VOL) ?? '0.38') || 0.38));
-  let muted = localStorage.getItem(STORAGE_MUTE) === '1';
-  let minimized = localStorage.getItem(STORAGE_MIN) === '1';
+  let volume = Math.min(1, Math.max(0, parseFloat(readSetting(STORAGE_VOL)) || 0.38));
+  let muted = readSetting(STORAGE_MUTE) === '1';
+  let minimized = readSetting(STORAGE_MIN) !== '0';
   let shuffle = true;
-  let playing = false;
+  let playing = false; // 'playing', not just a play request or a resolved promise
   let wantPlay = false;
-  let pendingFadeIn = false;
+  let pageAway = false;
+  let onReturn = null;
+  const foreground = () => !pageAway && !document.hidden && document.visibilityState === 'visible';
   let queueOpen = false;
   let history = [currentIndex];
   const playedBag = new Set([currentIndex]);
@@ -866,24 +799,22 @@ const music = (() => {
   audio.preload = 'auto';
   audio.crossOrigin = 'anonymous';
   audio.volume = muted ? 0 : volume;
-  audio.muted = muted;
+  audio.muted = true; // Only an active request should ever be audible.
 
   const canPlayWebm = Boolean(
     audio.canPlayType?.('audio/webm; codecs="opus"') || audio.canPlayType?.('audio/webm')
   );
 
-  // Passive captureStream() AnalyserNode: NEVER connects to audioCtx.destination so native <audio>
-  // stays on the browser's dedicated hardware media thread (zero tab-switch stutter & zero stopped pop).
+  // The analyser is passive. Suspending it does not stop the native audio element.
   let audioCtx = null;
   let streamSrc = null;
   let analyser = null;
   let freqData = null;
   let eqRaf = 0;
-  let eqResumeTimer = 0;
   let lastEqTime = 0;
   let useCors = true;
   let playOpId = 0;
-  let pauseTimer = 0;
+  let startTimer = 0;
   let metaAbort = null;
 
   // Build floating reflective music dock without innerHTML
@@ -914,7 +845,6 @@ const music = (() => {
   const dock = el(
     'aside',
     { class: 'music-dock' + (minimized ? ' is-min' : ''), 'aria-label': 'Background music player' },
-    el('span', { class: 'music-glow', id: 'm-glow', 'aria-hidden': 'true' }),
     el(
       'div',
       { class: 'music-queue', id: 'm-queue-panel', 'aria-hidden': 'true' },
@@ -932,6 +862,7 @@ const music = (() => {
       el(
         'button',
         { class: 'music-art-btn', id: 'm-art-btn', type: 'button', 'aria-label': 'Play or pause music' },
+        iconSvg('i-music'),
         el('img', { id: 'm-art', alt: '', width: '44', height: '44' }),
         el('span', { class: 'music-eq', id: 'm-eq', 'aria-hidden': 'true' }, el('i'), el('i'), el('i'), el('i')),
       ),
@@ -951,10 +882,11 @@ const music = (() => {
             id: 'm-spotify',
             target: '_blank',
             rel: 'noopener',
-            'aria-label': 'Open on Spotify',
+            'aria-label': 'Open current track on Spotify (opens in a new tab)',
             title: 'Open on Spotify',
           },
           iconSvg('i-spotify'),
+          el('span', { class: 'music-spotify-out', 'aria-hidden': 'true' }, iconSvg('i-out')),
         ),
         el(
           'button',
@@ -1042,6 +974,7 @@ const music = (() => {
             id: 'm-queue',
             type: 'button',
             'aria-expanded': 'false',
+            'aria-controls': 'm-queue-panel',
             'aria-label': 'Show tracklist',
             title: 'Tracklist',
           },
@@ -1052,7 +985,6 @@ const music = (() => {
   );
   document.body.append(dock);
 
-  const glowEl = $('#m-glow', dock);
   const artEl = $('#m-art', dock);
   const artBtn = $('#m-art-btn', dock);
   const eqBars = $$('#m-eq i', dock);
@@ -1074,6 +1006,7 @@ const music = (() => {
   const queueBtn = $('#m-queue', dock);
   const queuePanel = $('#m-queue-panel', dock);
   const queueList = $('#m-queue-list', dock);
+  queuePanel.inert = true;
 
   let lastCurText = '0:00';
   let lastDurText = '--:--';
@@ -1086,7 +1019,6 @@ const music = (() => {
       sessionStorage.setItem(SESS_STATE, JSON.stringify({
         idx: currentIndex,
         time: audio.currentTime || 0,
-        playing: wantPlay || playing,
       }));
     } catch {}
   };
@@ -1111,7 +1043,17 @@ const music = (() => {
   };
   new ResizeObserver(() => syncTitleMarquee(false)).observe(dock);
 
+  const focusQueueTrack = (track) => {
+    if (!track) return;
+    track.focus({ preventScroll: true });
+    const item = track.getBoundingClientRect();
+    const list = queueList.getBoundingClientRect();
+    if (item.top < list.top) queueList.scrollTop += item.top - list.top;
+    else if (item.bottom > list.bottom) queueList.scrollTop += item.bottom - list.bottom;
+  };
+
   const renderQueue = () => {
+    const focusedIndex = Array.from(queueList.children).indexOf(document.activeElement);
     queueList.replaceChildren();
     tracks.forEach((t, i) => {
       const btn = document.createElement('button');
@@ -1119,6 +1061,7 @@ const music = (() => {
       btn.className = 'music-q-item' + (i === currentIndex ? ' is-current' : '');
       if (i === currentIndex) btn.setAttribute('aria-current', 'true');
       const artImg = document.createElement('img');
+      artImg.onerror = () => artImg.replaceWith(iconSvg('i-music'));
       artImg.src = t.art;
       artImg.alt = '';
       artImg.width = 32;
@@ -1140,12 +1083,14 @@ const music = (() => {
         badge.textContent = playing ? 'Playing' : 'Selected';
         btn.append(badge);
       }
-      btn.addEventListener('click', () => {
-        loadTrack(i, { autoplay: true });
+      btn.addEventListener('click', (event) => {
+        if (event.detail === 0) queueBtn.focus({ preventScroll: true });
         toggleQueue(false);
+        loadTrack(i, { autoplay: true });
       });
       queueList.append(btn);
     });
+    if (focusedIndex >= 0) focusQueueTrack(queueList.children[focusedIndex]);
   };
 
   const syncUI = () => {
@@ -1156,18 +1101,20 @@ const music = (() => {
     }
     if (artistEl.textContent !== t.artist) artistEl.textContent = t.artist;
     if (artEl.getAttribute('src') !== t.art) {
+      artEl.hidden = false;
+      artEl.onerror = () => { artEl.hidden = true; };
       artEl.src = t.art;
       artEl.alt = `${t.title} cover art`;
     }
     if (spotifyEl.href !== t.spotifyUrl) spotifyEl.href = t.spotifyUrl;
 
     dock.classList.toggle('is-playing', playing);
-    if ((!playing || muted) && glowEl) glowEl.style.opacity = '0.22';
 
-    $('use', playBtn).setAttribute('href', `${ICONS}#i-${playing ? 'pause' : 'play-fill'}`);
-    playBtn.setAttribute('aria-label', playing ? 'Pause music' : 'Play music');
-    artBtn.setAttribute('aria-label', minimized ? 'Expand music player' : (playing ? 'Pause music' : 'Play music'));
-    artBtn.title = minimized ? `Expand player · ${t.title}` : (playing ? 'Pause' : 'Play');
+    const action = playing ? 'Pause music' : wantPlay ? 'Cancel music start' : 'Play music';
+    $('use', playBtn).setAttribute('href', `${ICONS}#i-${wantPlay ? 'pause' : 'play-fill'}`);
+    playBtn.setAttribute('aria-label', action);
+    artBtn.setAttribute('aria-label', minimized ? 'Expand music player' : action);
+    artBtn.title = minimized ? `Expand player · ${t.title}` : action;
 
     const effectiveVol = muted ? 0 : volume;
     const isMutedNow = effectiveVol === 0;
@@ -1189,7 +1136,11 @@ const music = (() => {
       gateTitle.textContent = t.title;
       gateTitle.title = `${t.title} — ${t.artist}`;
     }
-    if (gateArt && t.art) {
+    if (gateArt && t.art && gateArt.getAttribute('src') !== t.art) {
+      gateArt.onerror = () => {
+        gateArt.hidden = true;
+        gateIc?.removeAttribute('hidden');
+      };
       gateArt.src = t.art;
       gateArt.hidden = false;
       gateIc?.toggleAttribute('hidden', true);
@@ -1201,8 +1152,6 @@ const music = (() => {
   };
 
   const stopEq = (suspendCtx = false) => {
-    clearTimeout(eqResumeTimer);
-    eqResumeTimer = 0;
     cancelAnimationFrame(eqRaf);
     eqRaf = 0;
     if (suspendCtx && audioCtx && audioCtx.state === 'running') {
@@ -1211,7 +1160,7 @@ const music = (() => {
   };
 
   const attachAnalyser = () => {
-    if (!useCors || reduceMotion || document.hidden || !playing) return;
+    if (!useCors || reduceMotion || !foreground() || !playing) return;
     if (audioCtx && analyser && streamSrc) {
       dock.classList.add('has-analyser');
       if (audioCtx.state === 'suspended') {
@@ -1252,32 +1201,27 @@ const music = (() => {
 
   const pumpEq = (now) => {
     eqRaf = 0;
-    if (!playing || !analyser || !freqData || document.hidden) return;
+    if (!playing || !analyser || !freqData || !foreground()) return;
     if (now - lastEqTime >= 32) {
       lastEqTime = now;
       analyser.getByteFrequencyData(freqData);
       const bins = [2, 5, 9, 14];
-      let energy = 0;
       const scale = muted ? 0 : Math.min(1, Math.max(0.28, volume * 1.4));
       for (let i = 0; i < eqBars.length; i++) {
         const val = ((freqData[bins[i]] || 0) / 255) * scale;
-        energy += val;
         eqBars[i].style.transform = `scaleY(${(0.22 + val * 0.88).toFixed(2)})`;
-      }
-      if (glowEl) {
-        const beat = muted ? 0 : Math.min(1, energy / 2.2);
-        glowEl.style.opacity = (0.22 + beat * 0.58).toFixed(3);
       }
     }
     eqRaf = requestAnimationFrame(pumpEq);
   };
 
   let fadeRaf = 0;
-  const fadeVolumeTo = (target, ms = 650, onDone = null) => {
+  const fadeVolumeTo = (target, ms, onDone = null) => {
     cancelAnimationFrame(fadeRaf);
     fadeRaf = 0;
+    const opId = playOpId;
     const clampedTarget = Math.min(1, Math.max(0, target));
-    if (ms <= 0 || document.hidden) {
+    if (ms <= 0 || !foreground()) {
       audio.volume = clampedTarget;
       onDone?.();
       return;
@@ -1288,9 +1232,9 @@ const music = (() => {
       onDone?.();
       return;
     }
-    let t0 = 0;
+    const t0 = performance.now();
     const step = (now) => {
-      if (!t0) t0 = now;
+      if (opId !== playOpId || !foreground()) return;
       const p = Math.min(1, Math.max(0, (now - t0) / ms));
       audio.volume = Math.min(1, Math.max(0, start + (clampedTarget - start) * p));
       if (p < 1) {
@@ -1310,12 +1254,46 @@ const music = (() => {
     }
   };
 
-  let tryingLocal = false;
-  const loadTrack = (idx, { autoplay = false, startTime = 0, fadeIn = false } = {}) => {
-    clearTimeout(pauseTimer);
-    pauseTimer = 0;
+  const silence = () => {
+    // pause() also aborts a pending play(). Never wait for a frame or a timer
+    // here: the browser can freeze this document as soon as it is hidden.
+    audio.muted = true;
+    audio.pause();
+  };
+
+  const cancelPlayback = () => {
+    ++playOpId;
+    wantPlay = playing = false;
+    clearTimeout(startTimer);
     cancelAnimationFrame(fadeRaf);
     fadeRaf = 0;
+    silence();
+    stopEq(true);
+  };
+
+  const pause = () => {
+    onReturn = null;
+    cancelPlayback();
+    syncUI();
+  };
+
+  const showRetry = () => {
+    if (!foreground()) return;
+    // Expose the real Play control without overwriting the saved dock preference.
+    if (minimized) setMinimized(false, { persist: false });
+    toast('Music paused. Tap Play to retry.');
+  };
+
+  const failStart = () => {
+    pause();
+    showRetry();
+  };
+
+  let tryingLocal = false;
+  const loadTrack = (idx, { autoplay = false, startTime = 0, cors = true } = {}) => {
+    if (autoplay && !foreground()) return;
+    onReturn = null;
+    cancelPlayback();
     if (metaAbort) {
       metaAbort();
       metaAbort = null;
@@ -1329,14 +1307,16 @@ const music = (() => {
     const supportsLocal = Boolean(t.localSrc && (!t.localSrc.endsWith('.webm') || canPlayWebm));
     const preferLocal = Boolean(CONFIG.useLocalAudio && supportsLocal && !failedLocal.has(currentIndex));
     tryingLocal = preferLocal;
+    useCors = cors;
     resetStreamSrc();
-    audio.volume = 0;
+    dock.classList.remove('has-analyser');
     audio.crossOrigin = useCors ? 'anonymous' : null;
     audio.src = preferLocal ? t.localSrc : t.previewSrc;
     audio.load();
 
     if (startTime > 0) {
       const onMeta = () => {
+        if (audio.readyState < audio.HAVE_METADATA || audio.currentSrc !== audio.src) return;
         if (Number.isFinite(audio.duration) && startTime < audio.duration - 1) {
           audio.currentTime = startTime;
         }
@@ -1358,69 +1338,46 @@ const music = (() => {
     fillEl.style.width = '0%';
     scrubEl.setAttribute('aria-valuenow', '0');
     dock.style.setProperty('--prog', '0%');
-    syncUI();
-
-    if (autoplay) {
-      play({ fadeIn });
-    }
+    if (autoplay) play();
+    else syncUI();
   };
 
-  const play = async ({ fadeIn = false } = {}) => {
+  const play = async () => {
+    if (!foreground() || wantPlay) return;
+    if (audio.error) {
+      // A manual retry gets a fresh source, not a repeat of a failed play().
+      failedLocal.delete(currentIndex);
+      loadTrack(currentIndex);
+    }
     const opId = ++playOpId;
-    clearTimeout(pauseTimer);
-    pauseTimer = 0;
-    cancelAnimationFrame(fadeRaf);
-    fadeRaf = 0;
+    onReturn = null;
     wantPlay = true;
-    pendingFadeIn = fadeIn;
     try { sessionStorage.setItem('adg_entered', '1'); } catch {}
 
+    // Keep play() in the tap handler and start at the chosen volume. Mobile
+    // browsers can delay animation frames even while the media clock advances.
     audio.muted = muted;
-    audio.volume = 0;
+    audio.volume = muted ? 0 : volume;
     try {
-      await audio.play();
-      if (opId !== playOpId) return;
-      playing = true;
-      pendingFadeIn = false;
-      const target = muted ? 0 : volume;
-      fadeVolumeTo(target, fadeIn ? 650 : 45);
+      const started = audio.play();
+      // A stalled request must not turn into a surprise start minutes later.
+      startTimer = setTimeout(() => {
+        if (opId === playOpId && !playing) failStart();
+      }, 10000);
       syncUI();
-      if (!document.hidden) attachAnalyser();
-    } catch {
+      await started;
+      if (!wantPlay || !foreground()) silence();
+    } catch (err) {
       if (opId !== playOpId) return;
-      playing = false;
-      stopEq(true);
-      syncUI();
+      if (audio.error && err?.name !== 'NotAllowedError') onSourceError();
+      else failStart();
     }
   };
 
-  const pause = () => {
-    const opId = ++playOpId;
-    clearTimeout(pauseTimer);
-    pauseTimer = 0;
-    wantPlay = false;
-    pendingFadeIn = false;
-    playing = false;
-    stopEq(true);
-    syncUI();
-
-    if (audio.paused) return;
-    // Soft 35ms ramp to zero before pausing eliminates waveform click/pop
-    fadeVolumeTo(0, 35, () => {
-      if (opId !== playOpId || wantPlay) return;
-      audio.pause();
-    });
-    pauseTimer = setTimeout(() => {
-      if (opId === playOpId && !wantPlay && !audio.paused) {
-        audio.volume = 0;
-        audio.pause();
-      }
-    }, 60);
-  };
-
-  const togglePlay = () => (wantPlay || playing ? pause() : play());
+  const togglePlay = () => (wantPlay ? pause() : play());
 
   const next = ({ announce = false } = {}) => {
+    if (!foreground()) return;
     let nextIdx;
     if (shuffle) {
       if (playedBag.size >= tracks.length) playedBag.clear();
@@ -1436,6 +1393,7 @@ const music = (() => {
   };
 
   const prev = () => {
+    if (!foreground()) return;
     if (audio.currentTime > 3) {
       audio.currentTime = 0;
       return;
@@ -1457,18 +1415,18 @@ const music = (() => {
       try { localStorage.setItem(STORAGE_VOL, String(volume)); } catch {}
     }
     try { localStorage.setItem(STORAGE_MUTE, muted ? '1' : '0'); } catch {}
-    if (playing && !audio.paused) {
+    if (playing && !audio.paused && foreground()) {
       if (muted) {
         fadeVolumeTo(0, 30, () => { if (muted) audio.muted = true; });
       } else {
-        audio.volume = 0;
+        audio.volume = Math.min(volume, 0.08);
         audio.muted = false;
         fadeVolumeTo(volume, 40);
       }
     } else {
       cancelAnimationFrame(fadeRaf);
       fadeRaf = 0;
-      audio.muted = muted;
+      audio.muted = muted || !wantPlay || !foreground();
       audio.volume = muted ? 0 : volume;
     }
     syncUI();
@@ -1480,13 +1438,14 @@ const music = (() => {
   const toggleQueue = (force) => {
     queueOpen = typeof force === 'boolean' ? force : !queueOpen;
     queuePanel.classList.toggle('is-open', queueOpen);
+    queuePanel.inert = !queueOpen;
     queuePanel.setAttribute('aria-hidden', String(!queueOpen));
     queueBtn.classList.toggle('is-active', queueOpen);
     queueBtn.setAttribute('aria-expanded', String(queueOpen));
     if (queueOpen) renderQueue();
   };
 
-  const setMinimized = (val) => {
+  const setMinimized = (val, { persist = true } = {}) => {
     minimized = !!val;
     dock.classList.toggle('is-min', minimized);
     if (minimized) {
@@ -1495,33 +1454,25 @@ const music = (() => {
         dock.style.setProperty('--prog', `${Math.min(100, Math.max(0, (audio.currentTime / audio.duration) * 100)).toFixed(1)}%`);
       }
     }
-    try { localStorage.setItem(STORAGE_MIN, minimized ? '1' : '0'); } catch {}
+    if (persist) {
+      try { localStorage.setItem(STORAGE_MIN, minimized ? '1' : '0'); } catch {}
+    }
     syncUI();
   };
 
-  // Fallback seamlessly from local .webm -> official Spotify preview -> non-CORS fallback
-  audio.addEventListener('error', () => {
+  // Only a failure of the current source may advance the fallback chain.
+  // load() resets audio.error, so a queued error from a replaced track is inert.
+  const onSourceError = () => {
+    if (!audio.error || !foreground()) return;
     const t = tracks[currentIndex];
     if (tryingLocal && t.previewSrc) {
       failedLocal.add(currentIndex);
-      tryingLocal = false;
-      resetStreamSrc();
-      audio.src = t.previewSrc;
-      audio.load();
-      if (wantPlay) play({ fadeIn: pendingFadeIn });
-      return;
-    }
-    if (useCors && t.previewSrc) {
-      useCors = false;
-      resetStreamSrc();
-      analyser = null;
-      dock.classList.remove('has-analyser');
-      audio.removeAttribute('crossOrigin');
-      audio.src = t.previewSrc;
-      audio.load();
-      if (wantPlay) play({ fadeIn: pendingFadeIn });
-    }
-  });
+      loadTrack(currentIndex, { autoplay: wantPlay });
+    } else if (useCors && t.previewSrc) {
+      loadTrack(currentIndex, { autoplay: wantPlay, cors: false });
+    } else if (wantPlay) failStart();
+  };
+  audio.addEventListener('error', onSourceError);
 
   audio.addEventListener('loadedmetadata', () => {
     const dur = fmtSec(audio.duration);
@@ -1551,18 +1502,31 @@ const music = (() => {
       scrubEl.setAttribute('aria-valuenow', rounded);
     }
   });
-  audio.addEventListener('ended', () => next());
-  audio.addEventListener('play', () => {
+  audio.addEventListener('ended', () => {
+    if (wantPlay && playing && audio.ended && foreground()) next();
+  });
+  const guardPlayback = () => {
+    if (wantPlay && foreground()) return true;
+    // Also catch late browser/OS media-control starts, including after a pause.
+    silence();
+    return false;
+  };
+  audio.addEventListener('play', guardPlayback);
+  audio.addEventListener('playing', (event) => {
+    if (!guardPlayback() || !event.isTrusted || audio.paused || audio.ended || audio.error || audio.currentSrc !== audio.src) return;
+    clearTimeout(startTimer);
     playing = true;
     syncUI();
-    if (!document.hidden) attachAnalyser();
+    attachAnalyser();
+    // Route hardware controls through the same visibility and intent checks.
+    try {
+      navigator.mediaSession?.setActionHandler('play', play);
+      navigator.mediaSession?.setActionHandler('pause', pause);
+    } catch {}
   });
   audio.addEventListener('pause', () => {
-    if (!audio.ended) {
-      playing = false;
-      stopEq(true);
-      syncUI();
-    }
+    // A native pause cancels intent; an old queued pause must not kill a new play.
+    if (wantPlay && audio.paused && !audio.ended && !audio.error) pause();
   });
 
   // UI interactions
@@ -1580,7 +1544,7 @@ const music = (() => {
     muted = volume === 0;
     cancelAnimationFrame(fadeRaf);
     fadeRaf = 0;
-    audio.muted = muted;
+    audio.muted = muted || !wantPlay || !foreground();
     audio.volume = volume;
     try {
       localStorage.setItem(STORAGE_VOL, String(volume));
@@ -1591,10 +1555,16 @@ const music = (() => {
   queueBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     toggleQueue();
+    // Keyboard and assistive activations move into the tracklist; pointer
+    // users can continue to scan or click without a forced focus change.
+    if (queueOpen && e.detail === 0) {
+      focusQueueTrack(queueList.querySelector('[aria-current="true"]') || queueList.firstElementChild);
+    }
   });
   minBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     setMinimized(true);
+    if (e.detail === 0) artBtn.focus({ preventScroll: true });
   });
   artBtn.addEventListener('click', () => {
     if (minimized) setMinimized(false);
@@ -1631,137 +1601,88 @@ const music = (() => {
     else if (e.key === 'ArrowLeft') { e.preventDefault(); audio.currentTime = Math.max(0, audio.currentTime - 5); }
   });
 
-  addEventListener('pagehide', () => {
-    saveSession();
-    stopEq(true);
-  });
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) {
-      // Suspend passive visualizer AudioContext while hidden; native <audio> plays untouched!
-      stopEq(true);
-    } else if (playing) {
-      // Delay resuming visualizer briefly so tab-restore compositing finishes smoothly first
-      clearTimeout(eqResumeTimer);
-      eqResumeTimer = setTimeout(() => {
-        if (!document.hidden && playing) attachAnalyser();
-      }, 150);
+  const syncVisibility = () => {
+    if (!foreground()) {
+      // The two hide events can arrive in either order. Only the first can
+      // capture an active request. A buffered or muted start is not consent
+      // to begin making sound later.
+      if (wantPlay) {
+        const audible = playing && !audio.paused && !audio.ended && !audio.error &&
+          audio.readyState >= audio.HAVE_FUTURE_DATA && !muted && !audio.muted && audio.volume > 0;
+        onReturn = audible ? 'resume' : muted ? null : 'retry';
+      }
+      cancelPlayback();
+      syncUI();
+    } else if (onReturn) {
+      const resume = onReturn === 'resume' && !audio.error && !audio.ended;
+      onReturn = null; // Consume once, even if the browser blocks this resume.
+      if (resume) play();
+      else showRetry();
     }
-  });
+  };
+  document.addEventListener('visibilitychange', syncVisibility);
+  addEventListener('pagehide', () => { pageAway = true; syncVisibility(); });
+  addEventListener('pageshow', () => { pageAway = false; syncVisibility(); });
 
-  // Load initial track
+  // Soft navigation keeps this element alive. A new document may restore a
+  // track and position, never playback permission from storage.
   loadTrack(currentIndex, {
     autoplay: false,
     startTime: savedSession?.time || 0,
   });
 
-  // Resume smoothly across Home <-> Portfolio navigation if already entered & playing
-  if (!hasGate && savedSession?.playing) {
-    play({ fadeIn: false });
-  }
-
-  // Unique Mirror Pond Click-to-Enter Portal wiring
+  // Opt in to music explicitly; the video itself is always silent.
   if (hasGate && gateEl) {
-    const lens = $('#gate-lens');
-    const medallion = $('.gate-medallion', gateEl);
-    const glare = $('.gate-glare', gateEl);
-    const ripples = $('#gate-ripples');
-    const rerollBtn = $('#gate-reroll');
+    const enterBtn = $('#gate-enter');
     const muteEnterBtn = $('#gate-enter-muted');
+    const rerollBtn = $('#gate-reroll');
+    const rain = $('#rain-control');
+    const theme = $('.theme-toggle');
+    if (rain) gateEl.append(rain);
+    if (theme) gateEl.append(theme);
     const behindEls = [$('header.nav'), $('main'), dock].filter(Boolean);
     let entered = false;
 
     behindEls.forEach((el) => { el.inert = true; });
-    requestAnimationFrame(() => gateEl.focus({ preventScroll: true }));
-
-    if (finePointer && !reduceMotion) {
-      let gateFrame = 0;
-      let gx = 0;
-      let gy = 0;
-      gateEl.addEventListener('pointermove', (e) => {
-        if (entered) return;
-        gx = e.clientX;
-        gy = e.clientY;
-        if (gateFrame) return;
-        gateFrame = requestAnimationFrame(() => {
-          gateFrame = 0;
-          if (entered) return;
-          if (lens) {
-            lens.classList.add('on');
-            lens.style.transform = `translate3d(${gx}px, ${gy}px, 0)`;
-          }
-          const nx = (gx / innerWidth - 0.5) * 2;
-          const ny = (gy / innerHeight - 0.5) * 2;
-          if (medallion) medallion.style.transform = `perspective(800px) rotateX(${(-ny * 9).toFixed(2)}deg) rotateY(${(nx * 9).toFixed(2)}deg)`;
-          if (glare) glare.style.transform = `translate3d(${(nx * 28 - 10).toFixed(1)}%, ${(ny * 28 - 10).toFixed(1)}%, 0)`;
-        });
-      }, { passive: true });
-    }
-
-    rerollBtn?.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const rolled = pickRandomIndex(currentIndex);
-      loadTrack(rolled, { autoplay: false });
-    });
+    requestAnimationFrame(() => enterBtn?.focus({ preventScroll: true }));
 
     const onGateKey = (e) => {
-      if (entered) return;
+      if (!document.documentElement.classList.contains('gate-pending')) {
+        removeEventListener('keydown', onGateKey);
+        return;
+      }
       if (e.key === 'Escape') {
         e.preventDefault();
-        enterSite(true, innerWidth / 2, innerHeight / 2);
-      } else if ((e.key === 'Enter' || e.key === ' ') && !e.target.closest('button, a')) {
-        e.preventDefault();
-        enterSite(false, innerWidth / 2, innerHeight / 2);
+        enterSite(true);
       }
     };
 
-    const enterSite = (startMuted, cx, cy) => {
+    const enterSite = (startMuted) => {
       if (entered) return;
       entered = true;
       removeEventListener('keydown', onGateKey);
       behindEls.forEach((el) => { el.inert = false; });
       try { sessionStorage.setItem('adg_entered', '1'); } catch {}
+      setMuted(startMuted);
+      if (!startMuted) play();
 
-      if (ripples && !reduceMotion) {
-        const rx = cx || innerWidth / 2;
-        const ry = cy || innerHeight / 2;
-        [0, 95, 190].forEach((delay) => {
-          setTimeout(() => {
-            const burst = document.createElement('span');
-            burst.className = 'gate-click-ripple';
-            burst.style.left = `${rx}px`;
-            burst.style.top = `${ry}px`;
-            ripples.append(burst);
-          }, delay);
-        });
-      }
-
-      if (startMuted) {
-        setMuted(true);
-      } else {
-        setMuted(false);
-        play({ fadeIn: true });
-      }
-
+      if (rain) gateEl.before(rain);
+      if (theme) $('.nav').append(theme);
       gateEl.classList.add('is-leaving');
+      gateEl.inert = true;
       document.documentElement.classList.remove('gate-pending');
       document.dispatchEvent(new CustomEvent('adg:entered'));
+      $('#profile-title')?.focus({ preventScroll: true });
 
       setTimeout(() => {
         document.documentElement.classList.add('has-entered');
         gateEl.remove();
-      }, reduceMotion ? 10 : 680);
+      }, reduceMotion ? 0 : 260);
     };
 
-    muteEnterBtn?.addEventListener('click', (e) => {
-      e.stopPropagation();
-      enterSite(true, e.clientX, e.clientY);
-    });
-
-    gateEl.addEventListener('click', (e) => {
-      if (e.target.closest('button, a')) return;
-      enterSite(false, e.clientX, e.clientY);
-    });
-
+    rerollBtn?.addEventListener('click', () => loadTrack(pickRandomIndex(currentIndex), { autoplay: false }));
+    muteEnterBtn?.addEventListener('click', () => enterSite(true));
+    enterBtn?.addEventListener('click', () => enterSite(false));
     addEventListener('keydown', onGateKey);
   }
 
@@ -1787,8 +1708,9 @@ const COMMANDS = [
   { name: 'discord', desc: 'Join my Discord server', icon: 'discord', tag: '↗', run: () => openTab(CONFIG.discordInvite) },
   { name: 'portfolio', desc: 'Projects, bot demo and pricing', icon: 'grid', run: () => go('/portfolio.html') },
   { name: 'greenville', desc: 'Greenville Roleplay Bot', icon: 'bot', run: () => go('/portfolio.html#greenville') },
+  { name: 'reflekt', desc: 'Video export for Premiere Pro', icon: 'code', run: () => go('/portfolio.html#reflekt') },
   { name: 'pricing', desc: 'What I build and what it costs', icon: 'tag', run: () => go('/portfolio.html#pricing') },
-  { name: 'demo', desc: 'Try the live bot demo', icon: 'play', run: () => go('/portfolio.html#chat') },
+  { name: 'demo', desc: 'Try the simulated bot demo', icon: 'play', run: () => go('/portfolio.html#greenville-demo') },
   { name: 'music', desc: 'Play or pause background music', icon: 'music', run: () => music?.togglePlay() },
   { name: 'skip', desc: 'Skip to next random track', icon: 'next', run: () => music?.next({ announce: true }) },
   { name: 'mute', desc: 'Mute or unmute background music', icon: 'mute', run: () => music?.toggleMute(true) },
@@ -1833,9 +1755,14 @@ const palette = {
     input.autocomplete = 'off';
     input.spellcheck = false;
 
-    const escKbd = document.createElement('kbd');
-    escKbd.textContent = 'esc';
-    head.append(slash, input, escKbd);
+    const close = document.createElement('button');
+    close.className = 'pal-close';
+    close.type = 'button';
+    close.setAttribute('aria-label', 'Close commands');
+    close.title = 'Close (Esc)';
+    close.textContent = '×';
+    close.addEventListener('click', () => this.close());
+    head.append(slash, input, close);
 
     const title = document.createElement('p');
     title.className = 'pal-title';
@@ -1877,7 +1804,11 @@ const palette = {
       if (e.key === 'ArrowDown') { e.preventDefault(); this.select((this.index + 1) % count); }
       else if (e.key === 'ArrowUp') { e.preventDefault(); this.select((this.index - 1 + count) % count); }
       else if (e.key === 'Enter') { e.preventDefault(); this.run(this.index); }
-      else if (e.key === 'Tab') { e.preventDefault(); }
+    });
+    el.addEventListener('keydown', (e) => {
+      if (e.key !== 'Tab') return;
+      e.preventDefault();
+      (document.activeElement === input ? close : input).focus();
     });
     el.addEventListener('click', (e) => { if (e.target === el) this.close(); });
   },
@@ -1885,6 +1816,10 @@ const palette = {
   render() {
     const q = this.input.value.trim().replace(/^\//, '').toLowerCase();
     this.items = COMMANDS.filter((c) => !q || c.name.includes(q) || c.desc.toLowerCase().includes(q));
+    if (q) {
+      const rank = (c) => c.name === q ? 0 : c.name.startsWith(q) ? 1 : c.name.includes(q) ? 2 : 3;
+      this.items.sort((a, b) => rank(a) - rank(b));
+    }
     this.list.replaceChildren();
     if (!this.items.length) {
       this.input.removeAttribute('aria-activedescendant');
@@ -1922,7 +1857,7 @@ const palette = {
       if (cmd.tag) {
         const tagEl = document.createElement('span');
         tagEl.className = 'pal-tag';
-        tagEl.textContent = cmd.tag;
+        tagEl.textContent = cmd.tag + '\uFE0E';
         li.append(tagEl);
       }
 
@@ -1944,23 +1879,22 @@ const palette = {
 
   open() {
     if ($('.lightbox.open')) return;
-    music?.closeQueue(false);
+    // The focused track becomes inert when its drawer closes. Save the
+    // remaining Tracklist control as the return point for Commands.
+    music?.closeQueue(Boolean(document.activeElement?.closest('.music-queue')));
     if (!this.el) this.build();
     this.lastFocus = document.activeElement;
     this.input.value = '';
     this.index = 0;
-    this.render();
     this.el.classList.add('open');
-    requestAnimationFrame(() => {
-      this.input.value = '';
-      this.input.focus();
-    });
+    this.render();
+    this.input.focus({ preventScroll: true });
   },
 
   close() {
     if (!this.el) return;
     this.el.classList.remove('open');
-    this.lastFocus?.focus?.();
+    this.lastFocus?.focus?.({ preventScroll: true });
   },
 
   get isOpen() { return !!this.el?.classList.contains('open'); },
@@ -2062,7 +1996,16 @@ function mountChatDemo(signal, cleanups) {
     }, 8000));
   };
 
-  const reply = ({ text, code } = {}) => {
+  // Scroll just the chat, not the page, and leave the triggering action in
+  // view when there is room for it alongside the response.
+  const showInLog = (el) => {
+    const bounds = log.getBoundingClientRect();
+    const rect = el.getBoundingClientRect();
+    if (rect.bottom > bounds.bottom) log.scrollTop += rect.bottom - bounds.bottom + 8;
+    else if (rect.top < bounds.top) log.scrollTop += rect.top - bounds.top - 8;
+  };
+
+  const reply = (action, { text, code }) => {
     clearReplies();
     const msg = replyTpl.content.firstElementChild.cloneNode(true);
     msg.classList.add('is-fresh');
@@ -2075,9 +2018,15 @@ function mountChatDemo(signal, cleanups) {
       copyBtn.addEventListener('click', () => copyText(code, `Copied ${code}`, `Private server code: ${code}`), { signal });
       codeBlock.hidden = false;
     }
-    $('[data-dismiss]', msg).addEventListener('click', () => msg.remove(), { signal });
-    log.append(msg);
-    log.scrollTop = log.scrollHeight;
+    $('[data-dismiss]', msg).addEventListener('click', () => {
+      msg.remove();
+      action.focus({ preventScroll: true });
+      showInLog(action);
+    }, { signal });
+    // Release is pre-rendered but hidden until its timer fires. Appending
+    // here would put even an earlier private reply below the future release.
+    action.closest('.dc-msg').after(msg);
+    showInLog(msg);
   };
 
   const play = () => {
@@ -2117,8 +2066,8 @@ function mountChatDemo(signal, cleanups) {
     }, 1100));
   };
 
-  $('[data-act="ea"]', chat)?.addEventListener('click', () => reply(REPLIES.ea[role]), { signal });
-  $('[data-act="join"]', chat)?.addEventListener('click', () => reply(REPLIES.join), { signal });
+  $('[data-act="ea"]', chat)?.addEventListener('click', (e) => reply(e.currentTarget, REPLIES.ea[role]), { signal });
+  $('[data-act="join"]', chat)?.addEventListener('click', (e) => reply(e.currentTarget, REPLIES.join), { signal });
   $('#replay')?.addEventListener('click', play, { signal });
 
   reactBtn?.addEventListener('click', () => {
@@ -2133,6 +2082,11 @@ function mountChatDemo(signal, cleanups) {
     gem.toggleAttribute('hidden', role !== 'booster');
     ea.classList.toggle('is-mentioned', role === 'booster');
     clearReplies();
+    // Keep the Early Access action visible when changing roles, including
+    // after the release message has scrolled past it on a narrow screen.
+    if (!ea.classList.contains('is-pending')) {
+      log.scrollTop += ea.getBoundingClientRect().bottom - log.getBoundingClientRect().bottom + 8;
+    }
   }, { signal }));
 
   const io = new IntersectionObserver(([entry], observer) => {
@@ -2372,7 +2326,7 @@ const router = (() => {
     };
   };
 
-  // Seed cache with the clean initial DOM BEFORE mountPage mutates .tile-fx / .reveal / #chat
+  // Seed cache with the clean initial DOM BEFORE mountPage mutates .reveal / #chat
   if (currentRoute) {
     const initialSnap = extractPage(document);
     if (initialSnap) pageCache.set(currentRoute, initialSnap);
@@ -2389,7 +2343,7 @@ const router = (() => {
         const entry = extractPage(doc);
         if (entry) {
           pageCache.set(route, entry);
-          // Warm extra Google Fonts (e.g. Instrument Serif) in the background before the user clicks
+          // Warm extra styles in the background before the user clicks
           ensureStyles(entry.extraStyles);
         }
         return entry;
@@ -2422,7 +2376,6 @@ const router = (() => {
       try { fn(); } catch {}
     }
     pageCleanups = [];
-    tileFx.clear();
   };
 
   const mountPage = () => {
@@ -2433,20 +2386,26 @@ const router = (() => {
 
     $$('[data-year]').forEach((el) => { el.textContent = new Date().getFullYear(); });
     bindImageFallbacks($('main') || document, signal);
+    mountReflection(signal);
     mountDuckAvatar(signal);
     mountReveals(cleanups);
-    mountRotateWord(signal, cleanups);
     mountDiscordPresence(signal, cleanups);
     mountChatDemo(signal, cleanups);
     mountPromptTyper(signal, cleanups);
-    tileFx.refresh();
   };
 
-  const scrollToHash = (hash, smooth = false) => {
+  const scrollToHash = (hash, { smooth = false, moveFocus = false } = {}) => {
     if (!hash) return false;
-    const id = decodeURIComponent(hash.slice(1));
+    let id;
+    try { id = decodeURIComponent(hash.slice(1)); } catch { return false; }
     const target = id ? document.getElementById(id) : null;
     if (!target) return false;
+    if (moveFocus) {
+      const focusTarget = target.matches('h1, h2, h3, h4, h5, h6') ? target
+        : target.querySelector('h1, h2, h3, h4, h5, h6') || target;
+      if (!focusTarget.hasAttribute('tabindex')) focusTarget.tabIndex = -1;
+      focusTarget.focus({ preventScroll: true });
+    }
     target.scrollIntoView({ behavior: smooth && !reduceMotion ? 'smooth' : 'auto', block: 'start' });
     return true;
   };
@@ -2466,8 +2425,11 @@ const router = (() => {
       lightbox.close(false);
       music?.closeQueue(false);
       if (url.hash) {
-        if (push && url.hash !== location.hash) history.pushState({ scrollY }, '', route + url.hash);
-        scrollToHash(url.hash, true);
+        if (push && url.hash !== location.hash) {
+          history.replaceState({ ...(history.state || {}), scrollY }, '');
+          history.pushState({ scrollY: 0 }, '', route + url.hash);
+        }
+        scrollToHash(url.hash, { smooth: push, moveFocus: push });
       } else if (push) {
         if (location.hash) history.pushState({ scrollY: 0 }, '', route);
         scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' });
@@ -2507,6 +2469,8 @@ const router = (() => {
     const oldMain = document.querySelector('main');
     const newMain = document.importNode(entry.mainNode, true);
     newMain.className = entry.mainClass;
+    // The initial home snapshot can be cached while the entry dialog is active.
+    newMain.inert = false;
     if (!reduceMotion && !newMain.classList.contains('home')) {
       newMain.classList.add('page-swap');
     }
@@ -2526,7 +2490,7 @@ const router = (() => {
     mountPage();
 
     if (url.hash) {
-      if (!scrollToHash(url.hash, false)) scrollTo(0, 0);
+      if (!scrollToHash(url.hash, { moveFocus: push })) scrollTo(0, 0);
     } else if (restoreScroll && Number.isFinite(history.state?.scrollY)) {
       scrollTo(0, history.state.scrollY);
     } else {
@@ -2544,7 +2508,9 @@ const router = (() => {
     if (!a) return;
     if ((a.target && a.target !== '_self') || a.hasAttribute('download') || a.hasAttribute('data-soon')) return;
     const rawHref = a.getAttribute('href');
-    if (!rawHref || rawHref.startsWith('#')) return;
+    // A real same-page link should focus its destination, just like a link
+    // from Home. Leave bare placeholders and modified clicks to the browser.
+    if (!rawHref || rawHref === '#') return;
     let url;
     try { url = new URL(a.href, location.href); } catch { return; }
     const route = normalizeRoute(url);
@@ -2580,3 +2546,5 @@ const router = (() => {
   mountPage();
   return { navigate, prefetch };
 })();
+
+document.dispatchEvent(new Event('adg:ready'));

@@ -5,6 +5,7 @@
   "assets": {
     "directory": ".",
     "binding": "ASSETS",
+    "run_worker_first": ["/assets/music/*", "/assets/rain/window.mp4"],
     "not_found_handling": "404-page"
   },
   "previews": {}
