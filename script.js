@@ -1876,7 +1876,9 @@ const palette = {
 
   open() {
     if ($('.lightbox.open')) return;
-    music?.closeQueue(false);
+    // The focused track becomes inert when its drawer closes. Save the
+    // remaining Tracklist control as the return point for Commands.
+    music?.closeQueue(Boolean(document.activeElement?.closest('.music-queue')));
     if (!this.el) this.build();
     this.lastFocus = document.activeElement;
     this.input.value = '';
