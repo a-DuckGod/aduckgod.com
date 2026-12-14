@@ -727,18 +727,23 @@ const music = (() => {
     try { savedSession = JSON.parse(sessionStorage.getItem(SESS_STATE) || 'null'); } catch {}
   }
 
-  const lastPlayed = Number(localStorage.getItem(STORAGE_LAST) ?? -1);
+  const readSetting = (key) => {
+    try { return localStorage.getItem(key); } catch { return null; }
+  };
+  const lastPlayed = Number(readSetting(STORAGE_LAST) ?? -1);
   let currentIndex = Number.isInteger(savedSession?.idx) && tracks[savedSession.idx]
     ? savedSession.idx
     : pickRandomIndex(lastPlayed);
 
-  let volume = Math.min(1, Math.max(0, parseFloat(localStorage.getItem(STORAGE_VOL) ?? '0.38') || 0.38));
-  let muted = localStorage.getItem(STORAGE_MUTE) === '1';
-  let minimized = localStorage.getItem(STORAGE_MIN) !== '0';
+  let volume = Math.min(1, Math.max(0, parseFloat(readSetting(STORAGE_VOL)) || 0.38));
+  let muted = readSetting(STORAGE_MUTE) === '1';
+  let minimized = readSetting(STORAGE_MIN) !== '0';
   let shuffle = true;
-  let playing = false;
+  let playing = false; // 'playing', not just a play request or a resolved promise
   let wantPlay = false;
-  let pendingFadeIn = false;
+  let pageAway = false;
+  let onReturn = null;
+  const foreground = () => !pageAway && !document.hidden && document.visibilityState === 'visible';
   let queueOpen = false;
   let history = [currentIndex];
   const playedBag = new Set([currentIndex]);
@@ -748,24 +753,22 @@ const music = (() => {
   audio.preload = 'auto';
   audio.crossOrigin = 'anonymous';
   audio.volume = muted ? 0 : volume;
-  audio.muted = muted;
+  audio.muted = true; // Only an active request should ever be audible.
 
   const canPlayWebm = Boolean(
     audio.canPlayType?.('audio/webm; codecs="opus"') || audio.canPlayType?.('audio/webm')
   );
 
-  // Passive captureStream() AnalyserNode: NEVER connects to audioCtx.destination so native <audio>
-  // stays on the browser's dedicated hardware media thread (zero tab-switch stutter & zero stopped pop).
+  // The analyser is passive. Suspending it does not stop the native audio element.
   let audioCtx = null;
   let streamSrc = null;
   let analyser = null;
   let freqData = null;
   let eqRaf = 0;
-  let eqResumeTimer = 0;
   let lastEqTime = 0;
   let useCors = true;
   let playOpId = 0;
-  let pauseTimer = 0;
+  let startTimer = 0;
   let metaAbort = null;
 
   // Build floating reflective music dock without innerHTML
@@ -967,7 +970,6 @@ const music = (() => {
       sessionStorage.setItem(SESS_STATE, JSON.stringify({
         idx: currentIndex,
         time: audio.currentTime || 0,
-        playing: wantPlay || playing,
       }));
     } catch {}
   };
@@ -1047,10 +1049,11 @@ const music = (() => {
 
     dock.classList.toggle('is-playing', playing);
 
-    $('use', playBtn).setAttribute('href', `${ICONS}#i-${playing ? 'pause' : 'play-fill'}`);
-    playBtn.setAttribute('aria-label', playing ? 'Pause music' : 'Play music');
-    artBtn.setAttribute('aria-label', minimized ? 'Expand music player' : (playing ? 'Pause music' : 'Play music'));
-    artBtn.title = minimized ? `Expand player · ${t.title}` : (playing ? 'Pause' : 'Play');
+    const action = playing ? 'Pause music' : wantPlay ? 'Cancel music start' : 'Play music';
+    $('use', playBtn).setAttribute('href', `${ICONS}#i-${wantPlay ? 'pause' : 'play-fill'}`);
+    playBtn.setAttribute('aria-label', action);
+    artBtn.setAttribute('aria-label', minimized ? 'Expand music player' : action);
+    artBtn.title = minimized ? `Expand player · ${t.title}` : action;
 
     const effectiveVol = muted ? 0 : volume;
     const isMutedNow = effectiveVol === 0;
@@ -1088,8 +1091,6 @@ const music = (() => {
   };
 
   const stopEq = (suspendCtx = false) => {
-    clearTimeout(eqResumeTimer);
-    eqResumeTimer = 0;
     cancelAnimationFrame(eqRaf);
     eqRaf = 0;
     if (suspendCtx && audioCtx && audioCtx.state === 'running') {
@@ -1098,7 +1099,7 @@ const music = (() => {
   };
 
   const attachAnalyser = () => {
-    if (!useCors || reduceMotion || document.hidden || !playing) return;
+    if (!useCors || reduceMotion || !foreground() || !playing) return;
     if (audioCtx && analyser && streamSrc) {
       dock.classList.add('has-analyser');
       if (audioCtx.state === 'suspended') {
@@ -1139,7 +1140,7 @@ const music = (() => {
 
   const pumpEq = (now) => {
     eqRaf = 0;
-    if (!playing || !analyser || !freqData || document.hidden) return;
+    if (!playing || !analyser || !freqData || !foreground()) return;
     if (now - lastEqTime >= 32) {
       lastEqTime = now;
       analyser.getByteFrequencyData(freqData);
@@ -1154,11 +1155,12 @@ const music = (() => {
   };
 
   let fadeRaf = 0;
-  const fadeVolumeTo = (target, ms = 650, onDone = null) => {
+  const fadeVolumeTo = (target, ms, onDone = null) => {
     cancelAnimationFrame(fadeRaf);
     fadeRaf = 0;
+    const opId = playOpId;
     const clampedTarget = Math.min(1, Math.max(0, target));
-    if (ms <= 0 || document.hidden) {
+    if (ms <= 0 || !foreground()) {
       audio.volume = clampedTarget;
       onDone?.();
       return;
@@ -1169,9 +1171,9 @@ const music = (() => {
       onDone?.();
       return;
     }
-    let t0 = 0;
+    const t0 = performance.now();
     const step = (now) => {
-      if (!t0) t0 = now;
+      if (opId !== playOpId || !foreground()) return;
       const p = Math.min(1, Math.max(0, (now - t0) / ms));
       audio.volume = Math.min(1, Math.max(0, start + (clampedTarget - start) * p));
       if (p < 1) {
@@ -1191,12 +1193,46 @@ const music = (() => {
     }
   };
 
-  let tryingLocal = false;
-  const loadTrack = (idx, { autoplay = false, startTime = 0, fadeIn = false } = {}) => {
-    clearTimeout(pauseTimer);
-    pauseTimer = 0;
+  const silence = () => {
+    // pause() also aborts a pending play(). Never wait for a frame or a timer
+    // here: the browser can freeze this document as soon as it is hidden.
+    audio.muted = true;
+    audio.pause();
+  };
+
+  const cancelPlayback = () => {
+    ++playOpId;
+    wantPlay = playing = false;
+    clearTimeout(startTimer);
     cancelAnimationFrame(fadeRaf);
     fadeRaf = 0;
+    silence();
+    stopEq(true);
+  };
+
+  const pause = () => {
+    onReturn = null;
+    cancelPlayback();
+    syncUI();
+  };
+
+  const showRetry = () => {
+    if (!foreground()) return;
+    // Expose the real Play control without overwriting the saved dock preference.
+    if (minimized) setMinimized(false, { persist: false });
+    toast('Music paused. Tap Play to retry.');
+  };
+
+  const failStart = () => {
+    pause();
+    showRetry();
+  };
+
+  let tryingLocal = false;
+  const loadTrack = (idx, { autoplay = false, startTime = 0, cors = true } = {}) => {
+    if (autoplay && !foreground()) return;
+    onReturn = null;
+    cancelPlayback();
     if (metaAbort) {
       metaAbort();
       metaAbort = null;
@@ -1210,14 +1246,16 @@ const music = (() => {
     const supportsLocal = Boolean(t.localSrc && (!t.localSrc.endsWith('.webm') || canPlayWebm));
     const preferLocal = Boolean(CONFIG.useLocalAudio && supportsLocal && !failedLocal.has(currentIndex));
     tryingLocal = preferLocal;
+    useCors = cors;
     resetStreamSrc();
-    audio.volume = 0;
+    dock.classList.remove('has-analyser');
     audio.crossOrigin = useCors ? 'anonymous' : null;
     audio.src = preferLocal ? t.localSrc : t.previewSrc;
     audio.load();
 
     if (startTime > 0) {
       const onMeta = () => {
+        if (audio.readyState < audio.HAVE_METADATA || audio.currentSrc !== audio.src) return;
         if (Number.isFinite(audio.duration) && startTime < audio.duration - 1) {
           audio.currentTime = startTime;
         }
@@ -1239,69 +1277,46 @@ const music = (() => {
     fillEl.style.width = '0%';
     scrubEl.setAttribute('aria-valuenow', '0');
     dock.style.setProperty('--prog', '0%');
-    syncUI();
-
-    if (autoplay) {
-      play({ fadeIn });
-    }
+    if (autoplay) play();
+    else syncUI();
   };
 
-  const play = async ({ fadeIn = false } = {}) => {
+  const play = async () => {
+    if (!foreground() || wantPlay) return;
+    if (audio.error) {
+      // A manual retry gets a fresh source, not a repeat of a failed play().
+      failedLocal.delete(currentIndex);
+      loadTrack(currentIndex);
+    }
     const opId = ++playOpId;
-    clearTimeout(pauseTimer);
-    pauseTimer = 0;
-    cancelAnimationFrame(fadeRaf);
-    fadeRaf = 0;
+    onReturn = null;
     wantPlay = true;
-    pendingFadeIn = fadeIn;
     try { sessionStorage.setItem('adg_entered', '1'); } catch {}
 
+    // Keep play() in the tap handler and start at the chosen volume. Mobile
+    // browsers can delay animation frames even while the media clock advances.
     audio.muted = muted;
-    audio.volume = 0;
+    audio.volume = muted ? 0 : volume;
     try {
-      await audio.play();
-      if (opId !== playOpId) return;
-      playing = true;
-      pendingFadeIn = false;
-      const target = muted ? 0 : volume;
-      fadeVolumeTo(target, fadeIn ? 650 : 45);
+      const started = audio.play();
+      // A stalled request must not turn into a surprise start minutes later.
+      startTimer = setTimeout(() => {
+        if (opId === playOpId && !playing) failStart();
+      }, 10000);
       syncUI();
-      if (!document.hidden) attachAnalyser();
-    } catch {
+      await started;
+      if (!wantPlay || !foreground()) silence();
+    } catch (err) {
       if (opId !== playOpId) return;
-      playing = false;
-      stopEq(true);
-      syncUI();
+      if (audio.error && err?.name !== 'NotAllowedError') onSourceError();
+      else failStart();
     }
   };
 
-  const pause = () => {
-    const opId = ++playOpId;
-    clearTimeout(pauseTimer);
-    pauseTimer = 0;
-    wantPlay = false;
-    pendingFadeIn = false;
-    playing = false;
-    stopEq(true);
-    syncUI();
-
-    if (audio.paused) return;
-    // Soft 35ms ramp to zero before pausing eliminates waveform click/pop
-    fadeVolumeTo(0, 35, () => {
-      if (opId !== playOpId || wantPlay) return;
-      audio.pause();
-    });
-    pauseTimer = setTimeout(() => {
-      if (opId === playOpId && !wantPlay && !audio.paused) {
-        audio.volume = 0;
-        audio.pause();
-      }
-    }, 60);
-  };
-
-  const togglePlay = () => (wantPlay || playing ? pause() : play());
+  const togglePlay = () => (wantPlay ? pause() : play());
 
   const next = ({ announce = false } = {}) => {
+    if (!foreground()) return;
     let nextIdx;
     if (shuffle) {
       if (playedBag.size >= tracks.length) playedBag.clear();
@@ -1317,6 +1332,7 @@ const music = (() => {
   };
 
   const prev = () => {
+    if (!foreground()) return;
     if (audio.currentTime > 3) {
       audio.currentTime = 0;
       return;
@@ -1338,18 +1354,18 @@ const music = (() => {
       try { localStorage.setItem(STORAGE_VOL, String(volume)); } catch {}
     }
     try { localStorage.setItem(STORAGE_MUTE, muted ? '1' : '0'); } catch {}
-    if (playing && !audio.paused) {
+    if (playing && !audio.paused && foreground()) {
       if (muted) {
         fadeVolumeTo(0, 30, () => { if (muted) audio.muted = true; });
       } else {
-        audio.volume = 0;
+        audio.volume = Math.min(volume, 0.08);
         audio.muted = false;
         fadeVolumeTo(volume, 40);
       }
     } else {
       cancelAnimationFrame(fadeRaf);
       fadeRaf = 0;
-      audio.muted = muted;
+      audio.muted = muted || !wantPlay || !foreground();
       audio.volume = muted ? 0 : volume;
     }
     syncUI();
@@ -1367,7 +1383,7 @@ const music = (() => {
     if (queueOpen) renderQueue();
   };
 
-  const setMinimized = (val) => {
+  const setMinimized = (val, { persist = true } = {}) => {
     minimized = !!val;
     dock.classList.toggle('is-min', minimized);
     if (minimized) {
@@ -1376,33 +1392,25 @@ const music = (() => {
         dock.style.setProperty('--prog', `${Math.min(100, Math.max(0, (audio.currentTime / audio.duration) * 100)).toFixed(1)}%`);
       }
     }
-    try { localStorage.setItem(STORAGE_MIN, minimized ? '1' : '0'); } catch {}
+    if (persist) {
+      try { localStorage.setItem(STORAGE_MIN, minimized ? '1' : '0'); } catch {}
+    }
     syncUI();
   };
 
-  // Fallback seamlessly from local .webm -> official Spotify preview -> non-CORS fallback
-  audio.addEventListener('error', () => {
+  // Only a failure of the current source may advance the fallback chain.
+  // load() resets audio.error, so a queued error from a replaced track is inert.
+  const onSourceError = () => {
+    if (!audio.error || !foreground()) return;
     const t = tracks[currentIndex];
     if (tryingLocal && t.previewSrc) {
       failedLocal.add(currentIndex);
-      tryingLocal = false;
-      resetStreamSrc();
-      audio.src = t.previewSrc;
-      audio.load();
-      if (wantPlay) play({ fadeIn: pendingFadeIn });
-      return;
-    }
-    if (useCors && t.previewSrc) {
-      useCors = false;
-      resetStreamSrc();
-      analyser = null;
-      dock.classList.remove('has-analyser');
-      audio.removeAttribute('crossOrigin');
-      audio.src = t.previewSrc;
-      audio.load();
-      if (wantPlay) play({ fadeIn: pendingFadeIn });
-    }
-  });
+      loadTrack(currentIndex, { autoplay: wantPlay });
+    } else if (useCors && t.previewSrc) {
+      loadTrack(currentIndex, { autoplay: wantPlay, cors: false });
+    } else if (wantPlay) failStart();
+  };
+  audio.addEventListener('error', onSourceError);
 
   audio.addEventListener('loadedmetadata', () => {
     const dur = fmtSec(audio.duration);
@@ -1432,18 +1440,31 @@ const music = (() => {
       scrubEl.setAttribute('aria-valuenow', rounded);
     }
   });
-  audio.addEventListener('ended', () => next());
-  audio.addEventListener('play', () => {
+  audio.addEventListener('ended', () => {
+    if (wantPlay && playing && audio.ended && foreground()) next();
+  });
+  const guardPlayback = () => {
+    if (wantPlay && foreground()) return true;
+    // Also catch late browser/OS media-control starts, including after a pause.
+    silence();
+    return false;
+  };
+  audio.addEventListener('play', guardPlayback);
+  audio.addEventListener('playing', (event) => {
+    if (!guardPlayback() || !event.isTrusted || audio.paused || audio.ended || audio.error || audio.currentSrc !== audio.src) return;
+    clearTimeout(startTimer);
     playing = true;
     syncUI();
-    if (!document.hidden) attachAnalyser();
+    attachAnalyser();
+    // Route hardware controls through the same visibility and intent checks.
+    try {
+      navigator.mediaSession?.setActionHandler('play', play);
+      navigator.mediaSession?.setActionHandler('pause', pause);
+    } catch {}
   });
   audio.addEventListener('pause', () => {
-    if (!audio.ended) {
-      playing = false;
-      stopEq(true);
-      syncUI();
-    }
+    // A native pause cancels intent; an old queued pause must not kill a new play.
+    if (wantPlay && audio.paused && !audio.ended && !audio.error) pause();
   });
 
   // UI interactions
@@ -1461,7 +1482,7 @@ const music = (() => {
     muted = volume === 0;
     cancelAnimationFrame(fadeRaf);
     fadeRaf = 0;
-    audio.muted = muted;
+    audio.muted = muted || !wantPlay || !foreground();
     audio.volume = volume;
     try {
       localStorage.setItem(STORAGE_VOL, String(volume));
@@ -1512,33 +1533,35 @@ const music = (() => {
     else if (e.key === 'ArrowLeft') { e.preventDefault(); audio.currentTime = Math.max(0, audio.currentTime - 5); }
   });
 
-  addEventListener('pagehide', () => {
-    saveSession();
-    stopEq(true);
-  });
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) {
-      // Suspend passive visualizer AudioContext while hidden; native <audio> plays untouched!
-      stopEq(true);
-    } else if (playing) {
-      // Delay resuming visualizer briefly so tab-restore compositing finishes smoothly first
-      clearTimeout(eqResumeTimer);
-      eqResumeTimer = setTimeout(() => {
-        if (!document.hidden && playing) attachAnalyser();
-      }, 150);
+  const syncVisibility = () => {
+    if (!foreground()) {
+      // The two hide events can arrive in either order. Only the first can
+      // capture an active request. A buffered or muted start is not consent
+      // to begin making sound later.
+      if (wantPlay) {
+        const audible = playing && !audio.paused && !audio.ended && !audio.error &&
+          audio.readyState >= audio.HAVE_FUTURE_DATA && !muted && !audio.muted && audio.volume > 0;
+        onReturn = audible ? 'resume' : muted ? null : 'retry';
+      }
+      cancelPlayback();
+      syncUI();
+    } else if (onReturn) {
+      const resume = onReturn === 'resume' && !audio.error && !audio.ended;
+      onReturn = null; // Consume once, even if the browser blocks this resume.
+      if (resume) play();
+      else showRetry();
     }
-  });
+  };
+  document.addEventListener('visibilitychange', syncVisibility);
+  addEventListener('pagehide', () => { pageAway = true; syncVisibility(); });
+  addEventListener('pageshow', () => { pageAway = false; syncVisibility(); });
 
-  // Load initial track
+  // Soft navigation keeps this element alive. A new document may restore a
+  // track and position, never playback permission from storage.
   loadTrack(currentIndex, {
     autoplay: false,
     startTime: savedSession?.time || 0,
   });
-
-  // Resume smoothly across Home <-> Portfolio navigation if already entered & playing
-  if (!hasGate && savedSession?.playing) {
-    play({ fadeIn: false });
-  }
 
   // Opt in to music explicitly; the video itself is always silent.
   if (hasGate && gateEl) {
@@ -1556,6 +1579,10 @@ const music = (() => {
     requestAnimationFrame(() => enterBtn?.focus({ preventScroll: true }));
 
     const onGateKey = (e) => {
+      if (!document.documentElement.classList.contains('gate-pending')) {
+        removeEventListener('keydown', onGateKey);
+        return;
+      }
       if (e.key === 'Escape') {
         e.preventDefault();
         enterSite(true);
@@ -1569,7 +1596,7 @@ const music = (() => {
       behindEls.forEach((el) => { el.inert = false; });
       try { sessionStorage.setItem('adg_entered', '1'); } catch {}
       setMuted(startMuted);
-      if (!startMuted) play({ fadeIn: true });
+      if (!startMuted) play();
 
       if (rain) gateEl.before(rain);
       if (theme) $('.nav').append(theme);
@@ -1895,7 +1922,16 @@ function mountChatDemo(signal, cleanups) {
     }, 8000));
   };
 
-  const reply = ({ text, code } = {}) => {
+  // Scroll just the chat, not the page, and leave the triggering action in
+  // view when there is room for it alongside the response.
+  const showInLog = (el) => {
+    const bounds = log.getBoundingClientRect();
+    const rect = el.getBoundingClientRect();
+    if (rect.bottom > bounds.bottom) log.scrollTop += rect.bottom - bounds.bottom + 8;
+    else if (rect.top < bounds.top) log.scrollTop += rect.top - bounds.top - 8;
+  };
+
+  const reply = (action, { text, code }) => {
     clearReplies();
     const msg = replyTpl.content.firstElementChild.cloneNode(true);
     msg.classList.add('is-fresh');
@@ -1908,9 +1944,15 @@ function mountChatDemo(signal, cleanups) {
       copyBtn.addEventListener('click', () => copyText(code, `Copied ${code}`, `Private server code: ${code}`), { signal });
       codeBlock.hidden = false;
     }
-    $('[data-dismiss]', msg).addEventListener('click', () => msg.remove(), { signal });
-    log.append(msg);
-    log.scrollTop = log.scrollHeight;
+    $('[data-dismiss]', msg).addEventListener('click', () => {
+      msg.remove();
+      action.focus({ preventScroll: true });
+      showInLog(action);
+    }, { signal });
+    // Release is pre-rendered but hidden until its timer fires. Appending
+    // here would put even an earlier private reply below the future release.
+    action.closest('.dc-msg').after(msg);
+    showInLog(msg);
   };
 
   const play = () => {
@@ -1950,8 +1992,8 @@ function mountChatDemo(signal, cleanups) {
     }, 1100));
   };
 
-  $('[data-act="ea"]', chat)?.addEventListener('click', () => reply(REPLIES.ea[role]), { signal });
-  $('[data-act="join"]', chat)?.addEventListener('click', () => reply(REPLIES.join), { signal });
+  $('[data-act="ea"]', chat)?.addEventListener('click', (e) => reply(e.currentTarget, REPLIES.ea[role]), { signal });
+  $('[data-act="join"]', chat)?.addEventListener('click', (e) => reply(e.currentTarget, REPLIES.join), { signal });
   $('#replay')?.addEventListener('click', play, { signal });
 
   reactBtn?.addEventListener('click', () => {
@@ -2278,11 +2320,18 @@ const router = (() => {
     mountPromptTyper(signal, cleanups);
   };
 
-  const scrollToHash = (hash, smooth = false) => {
+  const scrollToHash = (hash, { smooth = false, moveFocus = false } = {}) => {
     if (!hash) return false;
-    const id = decodeURIComponent(hash.slice(1));
+    let id;
+    try { id = decodeURIComponent(hash.slice(1)); } catch { return false; }
     const target = id ? document.getElementById(id) : null;
     if (!target) return false;
+    if (moveFocus) {
+      const focusTarget = target.matches('h1, h2, h3, h4, h5, h6') ? target
+        : target.querySelector('h1, h2, h3, h4, h5, h6') || target;
+      if (!focusTarget.hasAttribute('tabindex')) focusTarget.tabIndex = -1;
+      focusTarget.focus({ preventScroll: true });
+    }
     target.scrollIntoView({ behavior: smooth && !reduceMotion ? 'smooth' : 'auto', block: 'start' });
     return true;
   };
@@ -2303,7 +2352,7 @@ const router = (() => {
       music?.closeQueue(false);
       if (url.hash) {
         if (push && url.hash !== location.hash) history.pushState({ scrollY }, '', route + url.hash);
-        scrollToHash(url.hash, true);
+        scrollToHash(url.hash, { smooth: push, moveFocus: push });
       } else if (push) {
         if (location.hash) history.pushState({ scrollY: 0 }, '', route);
         scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' });
@@ -2364,7 +2413,7 @@ const router = (() => {
     mountPage();
 
     if (url.hash) {
-      if (!scrollToHash(url.hash, false)) scrollTo(0, 0);
+      if (!scrollToHash(url.hash, { moveFocus: push })) scrollTo(0, 0);
     } else if (restoreScroll && Number.isFinite(history.state?.scrollY)) {
       scrollTo(0, history.state.scrollY);
     } else {
@@ -2418,3 +2467,5 @@ const router = (() => {
   mountPage();
   return { navigate, prefetch };
 })();
+
+document.dispatchEvent(new Event('adg:ready'));
