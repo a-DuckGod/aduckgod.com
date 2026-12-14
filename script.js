@@ -56,7 +56,7 @@ const CONFIG = {
 const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const ICONS = '/assets/icons.svg?v=4';
+const ICONS = '/assets/icons.svg?v=5';
 
 // Pause non-essential CSS animations whenever tab is hidden to keep audio/tab-switches silky smooth
 const syncHiddenClass = () => {
@@ -886,7 +886,6 @@ const music = (() => {
             title: 'Open on Spotify',
           },
           iconSvg('i-spotify'),
-          el('span', { class: 'music-spotify-out', 'aria-hidden': 'true' }, iconSvg('i-out')),
         ),
         el(
           'button',
