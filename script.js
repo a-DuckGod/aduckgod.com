@@ -160,7 +160,9 @@ document.addEventListener('click', (e) => {
   const render = () => {
     toggle.hidden = false;
     toggle.querySelector('use').setAttribute('href', '/assets/icons.svg?v=4#i-' + (enabled() ? 'pause' : 'play-fill'));
-    toggle.querySelector('span').textContent = enabled() ? 'Pause rain' : 'Play rain';
+    const label = enabled() ? 'Pause rain' : 'Play rain';
+    toggle.querySelector('span').textContent = label;
+    toggle.title = label;
   };
   const stop = () => {
     ++requestId;
@@ -2422,7 +2424,10 @@ const router = (() => {
       lightbox.close(false);
       music?.closeQueue(false);
       if (url.hash) {
-        if (push && url.hash !== location.hash) history.pushState({ scrollY }, '', route + url.hash);
+        if (push && url.hash !== location.hash) {
+          history.replaceState({ ...(history.state || {}), scrollY }, '');
+          history.pushState({ scrollY: 0 }, '', route + url.hash);
+        }
         scrollToHash(url.hash, { smooth: push, moveFocus: push });
       } else if (push) {
         if (location.hash) history.pushState({ scrollY: 0 }, '', route);
@@ -2502,7 +2507,9 @@ const router = (() => {
     if (!a) return;
     if ((a.target && a.target !== '_self') || a.hasAttribute('download') || a.hasAttribute('data-soon')) return;
     const rawHref = a.getAttribute('href');
-    if (!rawHref || rawHref.startsWith('#')) return;
+    // A real same-page link should focus its destination, just like a link
+    // from Home. Leave bare placeholders and modified clicks to the browser.
+    if (!rawHref || rawHref === '#') return;
     let url;
     try { url = new URL(a.href, location.href); } catch { return; }
     const route = normalizeRoute(url);

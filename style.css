@@ -1657,7 +1657,8 @@ kbd { color: inherit; border-color: var(--line-2); background: var(--control); }
   body > .rain-control { top: 18px; bottom: auto; }
   body .music-dock.is-min { top: 11px; bottom: auto; }
 }
-@media (max-width: 780px) {
+/* A side label can sit over project actions on compact desktops. */
+@media (max-width: 1200px) {
   body > .rain-control { top: 16px; bottom: auto; left: 10px; width: 44px; height: 44px; justify-content: center; }
   body > .rain-control span { position: absolute; clip-path: inset(50%); width: 1px; overflow: hidden; white-space: nowrap; }
 }
