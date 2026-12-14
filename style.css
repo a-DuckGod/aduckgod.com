@@ -1640,6 +1640,16 @@ kbd { color: inherit; border-color: var(--line-2); background: var(--control); }
 @media (forced-colors: active) {
   body :is(.lens, .nav, .rain-control, .gate-center, .tile, .pal, .music-dock, .music-queue) { border-color: ButtonText; }
   :is(.lens, .portfolio-page .tile, .nf-card, .gate-center, .pal)::after { display: none; }
+  /* Forced colors remove shadows and can flatten translucent fills. Keep
+     selection visible without replacing the separate keyboard focus ring. */
+  :is(.nav .tabs a[aria-current], .seg button[aria-pressed="true"], .music-q-item[aria-current="true"] b) {
+    text-decoration: underline;
+    text-underline-offset: .18em;
+  }
+  :is(.pal-item[aria-selected="true"], .music-q-item[aria-current="true"], .m-btn.is-active):not(:focus-visible) {
+    outline: 2px solid currentColor;
+    outline-offset: -2px;
+  }
 }
 
 /* Move fixed controls out of the project column when the gutters get narrow. */
