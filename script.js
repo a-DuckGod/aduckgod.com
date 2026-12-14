@@ -146,48 +146,92 @@ document.addEventListener('click', (e) => {
   if (!video || !toggle) return;
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   let allowed;
-  let failed = false;
+  let blocked = null;
   let suspended = false;
+  let pending = false;
+  let requestId = 0;
   try {
     const saved = sessionStorage.getItem('adg_rain');
     if (saved !== null) allowed = saved === 'on';
   } catch {}
 
-  const sync = () => {
-    const enabled = allowed ?? !motion.matches;
-    toggle.hidden = failed;
-    toggle.querySelector('use').setAttribute('href', '/assets/icons.svg?v=4#i-' + (enabled ? 'pause' : 'play-fill'));
-    toggle.querySelector('span').textContent = enabled ? 'Pause rain' : 'Play rain';
-    if (!enabled || document.hidden || suspended || failed) {
-      video.pause();
-      video.classList.remove('is-moving');
+  const visible = () => !suspended && !document.hidden && document.visibilityState === 'visible';
+  const enabled = () => !blocked && (allowed ?? !motion.matches);
+  const render = () => {
+    toggle.hidden = false;
+    toggle.querySelector('use').setAttribute('href', '/assets/icons.svg?v=4#i-' + (enabled() ? 'pause' : 'play-fill'));
+    toggle.querySelector('span').textContent = enabled() ? 'Pause rain' : 'Play rain';
+  };
+  const stop = () => {
+    ++requestId;
+    pending = false;
+    video.autoplay = false;
+    video.pause();
+    video.classList.remove('is-moving');
+  };
+  const fallback = (reason) => {
+    // A browser veto is not a saved preference. Keep the poster and Play button.
+    blocked = reason;
+    stop();
+    render();
+  };
+  const sync = async () => {
+    render();
+    if (!enabled() || !visible()) {
+      stop();
       return;
     }
+    if (pending || !video.paused) return;
+    const id = ++requestId;
+    pending = true;
+    // WebKit checks on-screen visibility for native autoplay. Show the same
+    // poster while loading, and only attach the source after the checks above.
+    video.muted = true;
+    video.classList.add('is-moving');
+    video.autoplay = true;
     if (!video.hasAttribute('src')) video.src = video.dataset.src;
-    video.play().catch((err) => {
-      if (err.name !== 'AbortError' && video.paused) {
-        allowed = false;
-        sync();
-      }
-    });
+    else if (video.error) video.load();
+    try {
+      await video.play();
+    } catch (err) {
+      if (id === requestId && video.paused) fallback(err?.name || 'error');
+    } finally {
+      if (id === requestId) pending = false;
+    }
   };
 
-  video.addEventListener('playing', () => video.classList.add('is-moving'));
-  video.addEventListener('error', () => { failed = true; sync(); });
+  video.addEventListener('playing', () => {
+    if (!enabled() || !visible()) stop();
+  });
+  video.addEventListener('pause', () => {
+    if (video.paused && !pending && enabled() && visible()) fallback('paused');
+  });
+  video.addEventListener('error', () => {
+    if (video.error) fallback('error');
+  });
   toggle.addEventListener('click', () => {
-    allowed = !(allowed ?? !motion.matches);
+    allowed = !enabled();
+    blocked = null;
     try { sessionStorage.setItem('adg_rain', allowed ? 'on' : 'off'); } catch {}
     sync();
   });
   motion.addEventListener('change', () => {
-    allowed = undefined;
-    try { sessionStorage.removeItem('adg_rain'); } catch {}
+    if (motion.matches && allowed === true) {
+      allowed = undefined;
+      try { sessionStorage.removeItem('adg_rain'); } catch {}
+    }
     sync();
   });
   document.addEventListener('visibilitychange', sync);
   addEventListener('pagehide', () => { suspended = true; sync(); });
   addEventListener('pageshow', () => { suspended = false; sync(); });
-  document.addEventListener('adg:entered', sync);
+  // A gate tap can authorize a denied initial autoplay, never override Pause.
+  document.addEventListener('adg:entered', () => {
+    if (blocked !== 'NotAllowedError' || !visible() || motion.matches ||
+        allowed === false || navigator.userActivation?.isActive === false) return;
+    blocked = null;
+    sync();
+  }, { once: true });
   sync();
 })();
 
@@ -927,6 +971,7 @@ const music = (() => {
             id: 'm-queue',
             type: 'button',
             'aria-expanded': 'false',
+            'aria-controls': 'm-queue-panel',
             'aria-label': 'Show tracklist',
             title: 'Tracklist',
           },
@@ -958,6 +1003,7 @@ const music = (() => {
   const queueBtn = $('#m-queue', dock);
   const queuePanel = $('#m-queue-panel', dock);
   const queueList = $('#m-queue-list', dock);
+  queuePanel.inert = true;
 
   let lastCurText = '0:00';
   let lastDurText = '--:--';
@@ -994,7 +1040,17 @@ const music = (() => {
   };
   new ResizeObserver(() => syncTitleMarquee(false)).observe(dock);
 
+  const focusQueueTrack = (track) => {
+    if (!track) return;
+    track.focus({ preventScroll: true });
+    const item = track.getBoundingClientRect();
+    const list = queueList.getBoundingClientRect();
+    if (item.top < list.top) queueList.scrollTop += item.top - list.top;
+    else if (item.bottom > list.bottom) queueList.scrollTop += item.bottom - list.bottom;
+  };
+
   const renderQueue = () => {
+    const focusedIndex = Array.from(queueList.children).indexOf(document.activeElement);
     queueList.replaceChildren();
     tracks.forEach((t, i) => {
       const btn = document.createElement('button');
@@ -1024,12 +1080,14 @@ const music = (() => {
         badge.textContent = playing ? 'Playing' : 'Selected';
         btn.append(badge);
       }
-      btn.addEventListener('click', () => {
-        loadTrack(i, { autoplay: true });
+      btn.addEventListener('click', (event) => {
+        if (event.detail === 0) queueBtn.focus({ preventScroll: true });
         toggleQueue(false);
+        loadTrack(i, { autoplay: true });
       });
       queueList.append(btn);
     });
+    if (focusedIndex >= 0) focusQueueTrack(queueList.children[focusedIndex]);
   };
 
   const syncUI = () => {
@@ -1377,6 +1435,7 @@ const music = (() => {
   const toggleQueue = (force) => {
     queueOpen = typeof force === 'boolean' ? force : !queueOpen;
     queuePanel.classList.toggle('is-open', queueOpen);
+    queuePanel.inert = !queueOpen;
     queuePanel.setAttribute('aria-hidden', String(!queueOpen));
     queueBtn.classList.toggle('is-active', queueOpen);
     queueBtn.setAttribute('aria-expanded', String(queueOpen));
@@ -1493,10 +1552,16 @@ const music = (() => {
   queueBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     toggleQueue();
+    // Keyboard and assistive activations move into the tracklist; pointer
+    // users can continue to scan or click without a forced focus change.
+    if (queueOpen && e.detail === 0) {
+      focusQueueTrack(queueList.querySelector('[aria-current="true"]') || queueList.firstElementChild);
+    }
   });
   minBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     setMinimized(true);
+    if (e.detail === 0) artBtn.focus({ preventScroll: true });
   });
   artBtn.addEventListener('click', () => {
     if (minimized) setMinimized(false);
@@ -1748,6 +1813,10 @@ const palette = {
   render() {
     const q = this.input.value.trim().replace(/^\//, '').toLowerCase();
     this.items = COMMANDS.filter((c) => !q || c.name.includes(q) || c.desc.toLowerCase().includes(q));
+    if (q) {
+      const rank = (c) => c.name === q ? 0 : c.name.startsWith(q) ? 1 : c.name.includes(q) ? 2 : 3;
+      this.items.sort((a, b) => rank(a) - rank(b));
+    }
     this.list.replaceChildren();
     if (!this.items.length) {
       this.input.removeAttribute('aria-activedescendant');

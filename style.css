@@ -668,7 +668,7 @@ html.gate-pending .music-dock { opacity: 0; transform: translateY(16px); pointer
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-top: 8px;
+  margin-top: 3px;
   contain: layout style;
 }
 .music-time {
@@ -681,7 +681,7 @@ html.gate-pending .music-dock { opacity: 0; transform: translateY(16px); pointer
 .music-scrub {
   position: relative;
   flex: 1;
-  height: 14px;
+  height: 26px;
   display: flex;
   align-items: center;
   cursor: pointer;
@@ -727,25 +727,38 @@ html.gate-pending .music-dock { opacity: 0; transform: translateY(16px); pointer
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  margin-top: 6px;
+  margin-top: 3px;
 }
 .music-transport { display: flex; align-items: center; gap: 3px; }
 .music-vol { display: flex; align-items: center; gap: 5px; }
 .music-vol-slider {
   --vol: 38%;
+  --vol-track: linear-gradient(90deg, var(--accent) var(--vol), var(--line-2) var(--vol));
   -webkit-appearance: none;
   appearance: none;
   width: 58px;
+  height: 32px;
+  margin: 0 2px;
+  background: transparent;
+  cursor: pointer;
+}
+/* Keep the whole row tappable, not just the visible track. */
+.music-vol-slider::-webkit-slider-runnable-track {
   height: 4px;
   border-radius: 99px;
-  background: linear-gradient(90deg, var(--accent) var(--vol), var(--line-2) var(--vol));
-  cursor: pointer;
+  background: var(--vol-track);
+}
+.music-vol-slider::-moz-range-track {
+  height: 4px;
+  border-radius: 99px;
+  background: var(--vol-track);
 }
 .music-vol-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
   width: 12px;
   height: 12px;
+  margin-top: -4px;
   border-radius: 50%;
   background: var(--text);
   box-shadow: 0 1px 6px rgba(0, 0, 0, .65);
@@ -796,7 +809,9 @@ html.gate-pending .music-dock { opacity: 0; transform: translateY(16px); pointer
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 3px;
-  max-height: min(50vh, 290px);
+  /* Leave room for the header, drawer title and player in landscape. */
+  max-height: min(50vh, 290px, max(50px, 100vh - 272px));
+  max-height: min(50dvh, 290px, max(50px, 100dvh - 272px - env(safe-area-inset-bottom, 0px)));
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: rgba(255, 255, 255, .16) transparent;
@@ -1137,6 +1152,8 @@ main.page-swap { animation: page-swap .2s ease-out; }
 .card h3 { margin: 0 0 8px; font-size: 22px; letter-spacing: -.03em; font-weight: 600; }
 .card p { color: var(--text-2); }
 .card-links { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; margin-top: auto; padding-top: 22px; }
+.card-links .text-link { min-height: 40px; }
+.card-links .text-link:is(:hover,:focus-visible) { text-decoration: underline; text-underline-offset: 4px; }
 .text-link.is-accent { color: var(--accent-soft); }
 .text-link.is-accent:hover { color: var(--accent); }
 .prompt { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px 12px; margin-top: 20px; padding: 14px 14px 14px 16px; border-radius: 14px; background: rgba(0, 0, 0, .34); border: 1px solid rgba(255, 255, 255, .11); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .1); }
@@ -1424,8 +1441,6 @@ main.page-swap { animation: page-swap .2s ease-out; }
   .home-foot { justify-content: center; }
   .rain-control { bottom: calc(18px + env(safe-area-inset-bottom)); left: 14px; }
   body:has(.music-dock:not(.is-min)) :is(.home, .site-foot, .nf) { padding-bottom: 220px; }
-  body > .rain-control { top: 16px; bottom: auto; left: 10px; width: 44px; height: 44px; justify-content: center; }
-  body > .rain-control span { position: absolute; clip-path: inset(50%); width: 1px; overflow: hidden; white-space: nowrap; }
 
   .profile-work small { font-size: 12px; }
   .profile-work a { padding: 10px 0; gap: 11px; min-height: 50px; }
@@ -1486,17 +1501,22 @@ main.page-swap { animation: page-swap .2s ease-out; }
       .music-dock, .music-queue, .pal, .toast, .lightbox-close, .lightbox-cap,
       .site-foot > :is(span,.foot-links), .section-head :is(.section-sub,.text-link)) {
     background-color: rgb(var(--glass-tint) / var(--tint, 34%));
-    -webkit-backdrop-filter: blur(var(--blur, 8px)) var(--filter);
-    backdrop-filter: blur(var(--blur, 8px)) var(--filter);
+    -webkit-backdrop-filter: var(--glass-backdrop, blur(var(--blur, 8px)) var(--filter));
+    backdrop-filter: var(--glass-backdrop, blur(var(--blur, 8px)) var(--filter));
   }
-  :is(.profile-sheet, .hero-intro, .gate-center, .nf-card) { --blur: 4px; --tint: 41%; }
-  .tile { --blur: 9px; --tint: 53%; }
+  /* Let the raindrops show on the page. Keep popovers over text more diffuse. */
+  .tile { --blur: 4px; --tint: 43%; }
+  :is(.profile-sheet, .hero-intro, .gate-center, .nf-card) { --blur: 2.5px; --tint: 35%; }
+  :root:not([data-theme="light"]) :is(.tile, .profile-sheet, .hero-intro, .gate-center) {
+    --filter: saturate(.82) contrast(.86) brightness(.68);
+    --blur: 6px;
+    --tint: 47%;
+  }
+  :root:not([data-theme="light"]) :is(.profile-sheet, .hero-intro, .gate-center, .nf-card) { --blur: 4px; --tint: 38%; }
   .pal { --blur: 16px; --tint: 37%; }
   :is(.music-dock:not(.is-min), .toast) { --blur: 26px; --tint: 54%; }
-  :root:not([data-theme="light"]) :is(.profile-sheet, .hero-intro, .gate-center, .nf-card) { --blur: 16px; --tint: 53%; }
-  :root:not([data-theme="light"]) .tile { --blur: 20px; --tint: 67%; }
   /* The open drawer is nested in the player's backdrop root. */
-  .music-queue { --tint: 87%; }
+  .music-queue { --tint: 96%; }
 }
 :where([data-theme="light"]) :is(.profile-sheet, .hero-intro, .gate-center, .portfolio-page .project-index, .portfolio-page .contact, .nf-card, .pal)::after {
   content: "";
@@ -1528,7 +1548,7 @@ main.page-swap { animation: page-swap .2s ease-out; }
   .profile-sheet::before { transition: opacity .23s ease-out; }
   .profile-sheet.reflecting::before { opacity: 1; }
 }
-.nav .brand { padding-inline: 11px; }
+.nav .brand { min-height: 36px; padding-inline: 11px; border-radius: 999px; }
 kbd { color: inherit; border-color: var(--line-2); background: var(--control); }
 .nav .tabs a[aria-current], .seg button[aria-pressed="true"] {
   color: var(--text);
@@ -1546,7 +1566,7 @@ kbd { color: inherit; border-color: var(--line-2); background: var(--control); }
 }
 .theme-toggle .i, .cmd .i { width: 18px; height: 18px; }
 [data-theme="dark"] .moon, [data-theme="light"] .sun { display: none; }
-.nav .tabs a:not([aria-current]):is(:hover,:focus-visible),
+.nav .brand:is(:hover,:focus-visible), .nav .tabs a:not([aria-current]):is(:hover,:focus-visible),
 .nav .cmd:hover, .replay:hover { color: var(--text); background-color: var(--control); }
 .nav .theme-toggle:hover, .pal-close:hover { background: var(--active); }
 .enter-gate .theme-toggle {
@@ -1622,7 +1642,15 @@ kbd { color: inherit; border-color: var(--line-2); background: var(--control); }
   :is(.lens, .portfolio-page .tile, .nf-card, .gate-center, .pal)::after { display: none; }
 }
 
-/* Park the minimized player beside the mobile header, clear of page content. */
+/* Move fixed controls out of the project column when the gutters get narrow. */
+@media (min-width: 641px) and (max-width: 1340px) {
+  body > .rain-control { top: 18px; bottom: auto; }
+  body .music-dock.is-min { top: 11px; bottom: auto; }
+}
+@media (max-width: 780px) {
+  body > .rain-control { top: 16px; bottom: auto; left: 10px; width: 44px; height: 44px; justify-content: center; }
+  body > .rain-control span { position: absolute; clip-path: inset(50%); width: 1px; overflow: hidden; white-space: nowrap; }
+}
 @media (max-width: 640px) {
   body .music-dock.is-min {
     top: calc(16px + env(safe-area-inset-top, 0px)); bottom: auto;
@@ -1637,5 +1665,5 @@ kbd { color: inherit; border-color: var(--line-2); background: var(--control); }
   .pal-foot { display: none; }
 }
 @media (prefers-reduced-transparency: reduce) {
-  body * { --tint: 100% !important; }
+  body * { --tint: 100% !important; --glass-backdrop: none; }
 }

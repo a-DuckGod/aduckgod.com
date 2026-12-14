@@ -10,15 +10,16 @@ const SECURITY_HEADERS = {
 };
 
 // Workers Static Assets returns the whole file even for Safari's two-byte
-// media probes. Keep the Worker path and buffering limited to the soundtrack.
-const MUSIC = new Set([
+// media probes. Keep the Worker path and buffering limited to the local tracks and silent rain loop.
+const MEDIA = new Set([
+  "/assets/rain/window.mp4",
   "/assets/music/losers-loss.webm",
   "/assets/music/losers-love.webm",
   "/assets/music/losers-wish.webm",
   "/assets/music/why-did-the-chicken-cross-the-road.webm",
   "/assets/music/winners-return.webm",
 ]);
-const MAX_TRACK_BYTES = 4 * 1024 * 1024;
+const MAX_MEDIA_BYTES = 4 * 1024 * 1024;
 
 function matchesIfRange(value, headers) {
   if (value === null) return true;
@@ -26,7 +27,7 @@ function matchesIfRange(value, headers) {
   return !value.startsWith("W/") && value === headers.get("last-modified");
 }
 
-async function serveMusic(request, assets) {
+async function serveMedia(request, assets) {
   const source = new Request(request);
   source.headers.delete("range");
   source.headers.delete("if-range");
@@ -44,12 +45,12 @@ async function serveMusic(request, assets) {
   }
 
   // The binding may omit Content-Length. Bound the read in either case, even
-  // if someone later replaces a track with a much larger file.
+  // if someone later replaces a file with a much larger file.
   const length = Number(headers.get("content-length"));
-  if (!Number.isSafeInteger(length) || length < 0 || length > MAX_TRACK_BYTES) return asset;
+  if (!Number.isSafeInteger(length) || length < 0 || length > MAX_MEDIA_BYTES) return asset;
   const [, first, last] = range;
-  // With a known size, a small prefix probe need not copy the entire track.
-  const limit = length && first && last ? Math.min(length, Number(last) + 1) : length || MAX_TRACK_BYTES;
+  // With a known size, a small prefix probe need not copy the entire file.
+  const limit = length && first && last ? Math.min(length, Number(last) + 1) : length || MAX_MEDIA_BYTES;
   const bytes = new Uint8Array(limit);
   let size = 0;
   for await (const chunk of asset.body || []) {
@@ -58,7 +59,7 @@ async function serveMusic(request, assets) {
       size = length;
       break;
     }
-    if (size + chunk.length > MAX_TRACK_BYTES) return new Response(null, { status: 502 });
+    if (size + chunk.length > MAX_MEDIA_BYTES) return new Response(null, { status: 502 });
     bytes.set(chunk, size);
     size += chunk.length;
   }
@@ -82,8 +83,8 @@ export default {
       url.protocol = "https:";
       return Response.redirect(url.toString(), 301);
     }
-    if ((request.method === "GET" || request.method === "HEAD") && MUSIC.has(url.pathname)) {
-      return serveMusic(request, env.ASSETS);
+    if ((request.method === "GET" || request.method === "HEAD") && MEDIA.has(url.pathname)) {
+      return serveMedia(request, env.ASSETS);
     }
     const res = await env.ASSETS.fetch(new URL("/404.html", request.url));
     return new Response(res.body, {
