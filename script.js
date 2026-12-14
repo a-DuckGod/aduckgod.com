@@ -882,10 +882,11 @@ const music = (() => {
             id: 'm-spotify',
             target: '_blank',
             rel: 'noopener',
-            'aria-label': 'Open on Spotify',
+            'aria-label': 'Open current track on Spotify (opens in a new tab)',
             title: 'Open on Spotify',
           },
           iconSvg('i-spotify'),
+          el('span', { class: 'music-spotify-out', 'aria-hidden': 'true' }, iconSvg('i-out')),
         ),
         el(
           'button',

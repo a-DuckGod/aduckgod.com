@@ -655,7 +655,25 @@ html.gate-pending .music-dock { opacity: 0; transform: translateY(16px); pointer
 .m-btn:active { transform: scale(.9); }
 .m-btn .i { width: 15px; height: 15px; }
 .m-btn.is-active { color: var(--accent-soft); background: rgba(255, 154, 60, .15); }
-.m-btn.is-spotify:hover { color: var(--spotify); background: rgba(30, 215, 96, .13); }
+/* Spotify is an external link, not another playback control. */
+#m-spotify {
+  position: relative;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: transparent;
+}
+#m-spotify > .i { width: 17px; height: 17px; }
+.music-spotify-out { position: absolute; top: 3px; right: 3px; line-height: 0; }
+.music-spotify-out .i { width: 8px; height: 8px; }
+#m-spotify:focus-visible { color: var(--spotify); background: var(--control); }
+@media (hover: hover) and (pointer: fine) {
+  #m-spotify:hover { color: var(--spotify); background: var(--control); }
+}
+@media (pointer: coarse) {
+  #m-spotify { width: 40px; height: 40px; }
+  .music-spotify-out { top: 6px; right: 6px; }
+}
 
 .m-btn.is-play {
   width: 32px;
