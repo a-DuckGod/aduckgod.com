@@ -781,7 +781,8 @@ const music = (() => {
     ? savedSession.idx
     : pickRandomIndex(lastPlayed);
 
-  let volume = Math.min(1, Math.max(0, parseFloat(readSetting(STORAGE_VOL)) || 0.38));
+  const savedVolume = Number.parseFloat(readSetting(STORAGE_VOL));
+  let volume = Number.isFinite(savedVolume) ? Math.max(0, Math.min(1, savedVolume)) : 0.38;
   let muted = readSetting(STORAGE_MUTE) === '1';
   let minimized = readSetting(STORAGE_MIN) !== '0';
   let shuffle = true;
@@ -1580,22 +1581,33 @@ const music = (() => {
   const seekAt = (clientX) => {
     if (!Number.isFinite(audio.duration) || audio.duration <= 0) return;
     const rect = scrubEl.getBoundingClientRect();
+    if (!Number.isFinite(clientX) || !(rect.width > 0)) return;
     const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
     audio.currentTime = ratio * audio.duration;
   };
-  let scrubbing = false;
+  let activeScrub = null;
   scrubEl.addEventListener('pointerdown', (e) => {
-    scrubbing = true;
+    if (activeScrub !== null || e.isPrimary === false || e.button !== 0) return;
+    activeScrub = e.pointerId;
     scrubEl.classList.add('is-dragging');
-    scrubEl.setPointerCapture?.(e.pointerId);
+    try { scrubEl.setPointerCapture?.(e.pointerId); } catch {
+      activeScrub = null; scrubEl.classList.remove('is-dragging'); return;
+    }
     seekAt(e.clientX);
   });
-  scrubEl.addEventListener('pointermove', (e) => { if (scrubbing) seekAt(e.clientX); });
-  const endScrub = () => { scrubbing = false; scrubEl.classList.remove('is-dragging'); };
+  scrubEl.addEventListener('pointermove', (e) => {
+    if (e.pointerId === activeScrub) seekAt(e.clientX);
+  });
+  const endScrub = (e) => {
+    if (e.pointerId !== activeScrub) return;
+    activeScrub = null;
+    scrubEl.classList.remove('is-dragging');
+  };
   scrubEl.addEventListener('pointerup', endScrub);
   scrubEl.addEventListener('pointercancel', endScrub);
+  scrubEl.addEventListener('lostpointercapture', endScrub);
   scrubEl.addEventListener('keydown', (e) => {
-    if (!Number.isFinite(audio.duration)) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || !Number.isFinite(audio.duration)) return;
     if (e.key === 'ArrowRight') { e.preventDefault(); audio.currentTime = Math.min(audio.duration, audio.currentTime + 5); }
     else if (e.key === 'ArrowLeft') { e.preventDefault(); audio.currentTime = Math.max(0, audio.currentTime - 5); }
   });
@@ -1799,6 +1811,7 @@ const palette = {
       this.render();
     });
     this.input.addEventListener('keydown', (e) => {
+      if (e.isComposing || e.keyCode === 229) return;
       const count = Math.max(1, this.items.length);
       if (e.key === 'ArrowDown') { e.preventDefault(); this.select((this.index + 1) % count); }
       else if (e.key === 'ArrowUp') { e.preventDefault(); this.select((this.index - 1 + count) % count); }
@@ -1908,6 +1921,7 @@ const palette = {
 
 $$('[data-palette]').forEach((btn) => btn.addEventListener('click', () => palette.open()));
 addEventListener('keydown', (e) => {
+  if (e.isComposing || e.keyCode === 229) return;
   if (document.documentElement.classList.contains('gate-pending')) return;
   const lbOpen = Boolean($('.lightbox.open'));
   const active = document.activeElement;
